@@ -1,4 +1,4 @@
-import { createRoot } from 'react-dom/client';
+import { createRoot, hydrateRoot } from 'react-dom/client';
 import App from './App';
 
 function mountApp() {
@@ -6,7 +6,17 @@ function mountApp() {
   if (!container) return;
   if (container.dataset.mounted === 'true') return;
   container.dataset.mounted = 'true';
-  createRoot(container).render(<App />);
+
+  try {
+    if (container.hasChildNodes()) {
+      hydrateRoot(container, <App />);
+    } else {
+      createRoot(container).render(<App />);
+    }
+  } catch {
+    container.innerHTML = '';
+    createRoot(container).render(<App />);
+  }
 }
 
 if (document.readyState === 'loading') {

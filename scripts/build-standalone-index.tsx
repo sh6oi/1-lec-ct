@@ -1,20 +1,30 @@
 import fs from 'fs';
 import path from 'path';
+import React from 'react';
+import { renderToString } from 'react-dom/server';
 import { buildSync } from 'esbuild';
+import App from '../src/App';
 
 const rootDir = process.cwd();
-const cssPath = path.join(rootDir, 'site', 'app.css');
+const existingIndexPath = path.join(rootDir, 'index.html');
+const existingHtml = fs.readFileSync(existingIndexPath, 'utf8');
+const styleMatch = existingHtml.match(/<style>([\s\S]*?)<\/style>/);
 
-if (!fs.existsSync(cssPath)) {
-  throw new Error('Compiled CSS not found at site/app.css. Run vite build first.');
+if (!styleMatch) {
+  throw new Error('Compiled CSS <style> block not found in index.html');
 }
 
-const cssContent = fs.readFileSync(cssPath, 'utf8').replace(/<\/style/gi, '<\\/style');
+const cssContent = styleMatch[1].replace(/<\/style/gi, '<\\/style');
+
+// Pre-render the complete initial UI directly into <div id="root"> so the page
+// displays full content immediately at 0ms even before JS executes.
+const preRenderedMarkup = renderToString(React.createElement(App));
 
 const result = buildSync({
   entryPoints: [path.join(rootDir, 'src', 'standalone-entry.tsx')],
   bundle: true,
   minify: true,
+  legalComments: 'none',
   format: 'iife',
   jsx: 'automatic',
   target: ['es2020'],
@@ -31,6 +41,9 @@ const html = `<!doctype html>
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate" />
+    <meta http-equiv="Pragma" content="no-cache" />
+    <meta http-equiv="Expires" content="0" />
     <title>أطلس أسئلة التصوير المقطعي — المحاضرة السابعة (CT-Scan Lec. 7)</title>
     <meta
       name="description"
@@ -52,7 +65,7 @@ const html = `<!doctype html>
     <style>${cssContent}</style>
   </head>
   <body class="bg-[#F8FAFC] text-[#0F172A] antialiased selection:bg-sky-100 selection:text-slate-900">
-    <div id="root"></div>
+    <div id="root">${preRenderedMarkup}</div>
     <script>${jsContent}</script>
   </body>
 </html>
@@ -65,4 +78,6 @@ fs.mkdirSync(docsDir, { recursive: true });
 fs.writeFileSync(path.join(docsDir, 'index.html'), html, 'utf8');
 fs.writeFileSync(path.join(docsDir, '.nojekyll'), '', 'utf8');
 
-console.log(`Generated self-contained index.html (${Math.round(html.length / 1024)} KB)`);
+console.log(
+  `Generated pre-rendered standalone index.html (${Math.round(html.length / 1024)} KB, SSR markup: ${Math.round(preRenderedMarkup.length / 1024)} KB)`
+);
