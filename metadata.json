@@ -1,0 +1,6 @@
+{
+  "name": "أطلس أسئلة التصوير المقطعي — المحاضرة السابعة (CT-Scan Lec. 7)",
+  "description": "استخراج وتجميع جميع أسئلة الامتحانات المرتبطة بالمحاضرة السابعة للتصوير المقطعي المحوسب (CT-Scan) مع الإجابات الصحيحة والنصوص المرجعية من المحاضرة وتصديرها بصيغة PDF بالعرض.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

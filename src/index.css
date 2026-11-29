@@ -1,0 +1,78 @@
+@import "tailwindcss";
+
+@theme {
+  --font-arabic: "IBM Plex Sans Arabic", system-ui, -apple-system, sans-serif;
+  --font-latin: "Plus Jakarta Sans", system-ui, -apple-system, sans-serif;
+  --font-mono: "IBM Plex Mono", ui-monospace, SFMono-Regular, monospace;
+}
+
+@layer base {
+  html {
+    scroll-behavior: smooth;
+  }
+
+  body {
+    font-family: var(--font-arabic);
+    background-color: #F8FAFC;
+    color: #0F172A;
+  }
+}
+
+.font-latin {
+  font-family: var(--font-latin);
+}
+
+.font-arabic {
+  font-family: var(--font-arabic);
+}
+
+.font-mono-num {
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+}
+
+/* Landscape A4 Print Stylesheet (297mm x 210mm) */
+@page {
+  size: A4 landscape;
+  margin: 0;
+}
+
+.print-only-deck {
+  display: none;
+}
+
+@media print {
+  html,
+  body {
+    width: 297mm;
+    background: #ffffff !important;
+    margin: 0 !important;
+    padding: 0 !important;
+    -webkit-print-color-adjust: exact !important;
+    print-color-adjust: exact !important;
+  }
+
+  .no-print {
+    display: none !important;
+  }
+
+  .print-only-deck {
+    display: block !important;
+  }
+
+  .print-landscape-page {
+    width: 297mm !important;
+    height: 210mm !important;
+    page-break-after: always !important;
+    break-after: page !important;
+    overflow: hidden !important;
+    box-shadow: none !important;
+    border-radius: 0 !important;
+    margin: 0 !important;
+  }
+
+  .print-landscape-page:last-child {
+    page-break-after: auto !important;
+    break-after: auto !important;
+  }
+}
