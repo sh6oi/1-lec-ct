@@ -1,4 +1,5 @@
 @import "tailwindcss";
+@custom-variant dark (&:where(.dark, .dark *));
 
 @theme {
   --font-arabic: "IBM Plex Sans Arabic", system-ui, -apple-system, sans-serif;
@@ -15,6 +16,11 @@
     font-family: var(--font-arabic);
     background-color: #F8FAFC;
     color: #0F172A;
+  }
+
+  .dark body {
+    background-color: #070D19;
+    color: #F8FAFC;
   }
 }
 
@@ -46,6 +52,7 @@
   body {
     width: 297mm;
     background: #ffffff !important;
+    color: #0F172A !important;
     margin: 0 !important;
     padding: 0 !important;
     -webkit-print-color-adjust: exact !important;

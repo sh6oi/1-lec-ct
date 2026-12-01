@@ -929,7 +929,7 @@ export async function generateLandscapeStudyPdf(
   onProgress?.(1, totalPages);
   await new Promise((r) => setTimeout(r, 15));
   const coverCanvas = renderCoverCanvas(questions, filterLabelAr);
-  const coverDataUrl = coverCanvas.toDataURL('image/jpeg', 0.93);
+  const coverDataUrl = coverCanvas.toDataURL('image/jpeg', 0.94);
   jpegPages.push({
     bytes: base64ToUint8Array(coverDataUrl.split(',')[1]),
     width: coverCanvas.width,
@@ -941,7 +941,7 @@ export async function generateLandscapeStudyPdf(
     onProgress?.(i + 2, totalPages);
     await new Promise((r) => setTimeout(r, 12));
     const qCanvas = renderQuestionCanvas(questions[i], i, questions.length);
-    const dataUrl = qCanvas.toDataURL('image/jpeg', 0.93);
+    const dataUrl = qCanvas.toDataURL('image/jpeg', 0.94);
     jpegPages.push({
       bytes: base64ToUint8Array(dataUrl.split(',')[1]),
       width: qCanvas.width,

@@ -10,6 +10,13 @@ import {
   Loader2,
   Layers,
   GraduationCap,
+  Presentation,
+  Sun,
+  Moon,
+  Search,
+  X,
+  Bookmark,
+  Type,
 } from 'lucide-react';
 import {
   ChoiceLetter,
@@ -17,40 +24,119 @@ import {
   EXTRACTED_QUESTIONS,
   LECTURE_METADATA,
 } from './data/ctLectureData';
-import { LandscapeSlideCard } from './components/LandscapeSlideCard';
+import { LandscapeSlideCard, TextScale } from './components/LandscapeSlideCard';
 import { LectureMappingView } from './components/LectureMappingView';
+import { DataShowPresenter } from './components/DataShowPresenter';
 import { CtSchematicMotif } from './components/CtSchematicMotif';
 import { generateLandscapeStudyPdf } from './utils/landscapePdfGenerator';
 
 type ActiveSection = 'studio' | 'all-pages' | 'mapping' | 'sources';
-type FilterMode = 'all' | 'direct' | ExamSourceId;
+type FilterMode = 'all' | 'direct' | 'bookmarked' | ExamSourceId;
 type StudyMode = 'solution' | 'practice';
+
+const STORAGE_BOOKMARKS = 'ct_lec7_bookmarks_v1';
+const STORAGE_THEME = 'ct_lec7_theme_v1';
 
 export default function App() {
   const [activeSection, setActiveSection] = useState<ActiveSection>('studio');
   const [filterMode, setFilterMode] = useState<FilterMode>('all');
   const [studyMode, setStudyMode] = useState<StudyMode>('solution');
+  const [searchQuery, setSearchQuery] = useState('');
   const [currentIndex, setCurrentIndex] = useState(0);
   const [answers, setAnswers] = useState<Record<number, ChoiceLetter>>({});
   const [revealedIds, setRevealedIds] = useState<Record<number, boolean>>({});
+  const [bookmarks, setBookmarks] = useState<number[]>([]);
+  const [isDark, setIsDark] = useState(false);
+  const [textScale, setTextScale] = useState<TextScale>('normal');
+  const [presenterOpen, setPresenterOpen] = useState(false);
+
   const [isExportingPdf, setIsExportingPdf] = useState(false);
   const [pdfProgress, setPdfProgress] = useState<{ current: number; total: number } | null>(null);
   const [exportStatusMsg, setExportStatusMsg] = useState<string | null>(null);
 
-  const filteredQuestions = useMemo(() => {
-    if (filterMode === 'all') return EXTRACTED_QUESTIONS;
-    if (filterMode === 'direct') {
-      return EXTRACTED_QUESTIONS.filter((q) => q.matchType === 'direct');
+  // Hydrate persisted bookmarks & theme safely after mount (SSR-safe)
+  useEffect(() => {
+    try {
+      const savedBookmarks = window.localStorage.getItem(STORAGE_BOOKMARKS);
+      if (savedBookmarks) {
+        const parsed = JSON.parse(savedBookmarks);
+        if (Array.isArray(parsed)) setBookmarks(parsed);
+      }
+      const savedTheme = window.localStorage.getItem(STORAGE_THEME);
+      if (savedTheme === 'dark') {
+        setIsDark(true);
+      }
+    } catch {
+      // Ignore storage access restrictions
     }
-    return EXTRACTED_QUESTIONS.filter((q) => q.examSource === filterMode);
-  }, [filterMode]);
+  }, []);
+
+  // Sync .dark class on <html>
+  useEffect(() => {
+    const root = document.documentElement;
+    if (isDark) {
+      root.classList.add('dark');
+    } else {
+      root.classList.remove('dark');
+    }
+    try {
+      window.localStorage.setItem(STORAGE_THEME, isDark ? 'dark' : 'light');
+    } catch {
+      // Ignore
+    }
+  }, [isDark]);
+
+  const toggleBookmark = (id: number) => {
+    setBookmarks((prev) => {
+      const next = prev.includes(id) ? prev.filter((item) => item !== id) : [...prev, id];
+      try {
+        window.localStorage.setItem(STORAGE_BOOKMARKS, JSON.stringify(next));
+      } catch {
+        // Ignore
+      }
+      return next;
+    });
+  };
+
+  const filteredQuestions = useMemo(() => {
+    let list = EXTRACTED_QUESTIONS;
+
+    if (filterMode === 'direct') {
+      list = list.filter((q) => q.matchType === 'direct');
+    } else if (filterMode === 'bookmarked') {
+      list = list.filter((q) => bookmarks.includes(q.id));
+    } else if (filterMode !== 'all') {
+      list = list.filter((q) => q.examSource === filterMode);
+    }
+
+    const qStr = searchQuery.trim().toLowerCase();
+    if (qStr) {
+      list = list.filter(
+        (q) =>
+          q.question.toLowerCase().includes(qStr) ||
+          q.topicAr.toLowerCase().includes(qStr) ||
+          q.topicEn.toLowerCase().includes(qStr) ||
+          q.explanationAr.toLowerCase().includes(qStr) ||
+          q.lectureExcerpt.toLowerCase().includes(qStr) ||
+          q.originalQNum.toLowerCase().includes(qStr) ||
+          q.choices.some((c) => c.text.toLowerCase().includes(qStr))
+      );
+    }
+
+    return list;
+  }, [filterMode, bookmarks, searchQuery]);
 
   const filterLabelAr = useMemo(() => {
+    if (searchQuery.trim()) {
+      return `نتائج البحث: "${searchQuery.trim()}"`;
+    }
     switch (filterMode) {
       case 'all':
         return 'جميع الأسئلة المرتبطة بالمحاضرة السابعة';
       case 'direct':
         return 'الأسئلة ذات المطابقة النصية المباشرة فقط';
+      case 'bookmarked':
+        return 'الأسئلة المحفوظة للمراجعة (المفضلة)';
       case '23-24-1st':
         return 'امتحان 2023–2024 · الدور الأول';
       case '23-24-2nd':
@@ -58,29 +144,34 @@ export default function App() {
       case '24-25-1st':
         return 'امتحان 2024–2025 · الدور الأول';
     }
-  }, [filterMode]);
+  }, [filterMode, searchQuery]);
 
-  // Keep slide index within bounds when filter changes
+  // Keep slide index within bounds when filter or search changes
   useEffect(() => {
     if (currentIndex >= filteredQuestions.length) {
       setCurrentIndex(0);
     }
   }, [filteredQuestions.length, currentIndex]);
 
-  // Keyboard navigation in slide studio
+  // Global keyboard shortcuts when not in presenter mode
   useEffect(() => {
-    if (activeSection !== 'studio') return;
+    if (presenterOpen) return;
     const handleKeyDown = (e: KeyboardEvent) => {
       if (e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement) return;
-      if (e.key === 'ArrowLeft') {
-        setCurrentIndex((prev) => Math.min(prev + 1, filteredQuestions.length - 1));
-      } else if (e.key === 'ArrowRight') {
+      if (e.key === 'ArrowLeft' && activeSection === 'studio') {
+        setCurrentIndex((prev) => Math.min(prev + 1, Math.max(filteredQuestions.length - 1, 0)));
+      } else if (e.key === 'ArrowRight' && activeSection === 'studio') {
         setCurrentIndex((prev) => Math.max(prev - 1, 0));
+      } else if (e.key.toLowerCase() === 'f' && filteredQuestions.length > 0) {
+        e.preventDefault();
+        setPresenterOpen(true);
+      } else if (e.key.toLowerCase() === 'd') {
+        setIsDark((prev) => !prev);
       }
     };
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [activeSection, filteredQuestions.length]);
+  }, [activeSection, filteredQuestions.length, presenterOpen]);
 
   const activeQuestion = filteredQuestions[currentIndex] ?? filteredQuestions[0];
 
@@ -94,7 +185,8 @@ export default function App() {
         if (picked === q.correctLetter) correct += 1;
       }
     }
-    return { answered, correct, total: filteredQuestions.length };
+    const accuracy = answered > 0 ? Math.round((correct / answered) * 100) : 0;
+    return { answered, correct, total: filteredQuestions.length, accuracy };
   }, [answers, filteredQuestions]);
 
   const handleSelectChoice = (questionId: number, letter: ChoiceLetter) => {
@@ -112,12 +204,18 @@ export default function App() {
 
   const handleJumpToQuestion = (questionId: number) => {
     setFilterMode('all');
+    setSearchQuery('');
     const idx = EXTRACTED_QUESTIONS.findIndex((q) => q.id === questionId);
     if (idx !== -1) {
       setCurrentIndex(idx);
       setActiveSection('studio');
       window.scrollTo({ top: 0, behavior: 'smooth' });
     }
+  };
+
+  const cycleTextScale = () => {
+    const order: TextScale[] = ['normal', 'large', 'xl'];
+    setTextScale((prev) => order[(order.indexOf(prev) + 1) % order.length]);
   };
 
   const handleDownloadPdf = async () => {
@@ -151,63 +249,63 @@ export default function App() {
   };
 
   return (
-    <div className="min-h-screen bg-[#F8FAFC] text-[#0F172A] flex flex-col">
+    <div className="min-h-screen bg-[#F8FAFC] dark:bg-[#070D19] text-[#0F172A] dark:text-slate-50 flex flex-col transition-colors">
       {/* =====================================================================
           TOP BAR — Strict 3-Zone Contract (Single Row, Clean Nav, 1 Primary CTA)
       ===================================================================== */}
-      <header className="no-print sticky top-0 z-30 bg-white/95 backdrop-blur border-b border-slate-200">
-        <div className="max-w-[1360px] mx-auto px-4 sm:px-6 lg:px-8 h-16 flex items-center justify-between gap-8">
+      <header className="no-print sticky top-0 z-30 bg-white/95 dark:bg-[#0B1324]/95 backdrop-blur border-b border-slate-200 dark:border-slate-800">
+        <div className="max-w-[1400px] mx-auto px-4 sm:px-6 lg:px-8 h-16 flex items-center justify-between gap-8">
           {/* Zone 1: Single-line Brand Wordmark */}
           <button
             type="button"
             onClick={() => setActiveSection('studio')}
-            className="text-base sm:text-lg font-bold tracking-tight text-slate-900 whitespace-nowrap shrink-0 cursor-pointer"
+            className="text-base sm:text-lg font-bold tracking-tight text-slate-950 dark:text-white whitespace-nowrap shrink-0 cursor-pointer"
           >
             أطلس التصوير المقطعي
           </button>
 
           {/* Zone 2: 4 Clean Single-Line Nav Links */}
-          <nav className="hidden md:flex items-center gap-7 text-sm font-medium text-slate-600">
+          <nav className="hidden md:flex items-center gap-7 text-sm font-medium text-slate-600 dark:text-slate-300">
             <button
               type="button"
               onClick={() => setActiveSection('studio')}
               className={`py-1 border-b-2 transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
                 activeSection === 'studio'
-                  ? 'border-[#0284C7] text-slate-950 font-semibold'
-                  : 'border-transparent hover:text-slate-900'
+                  ? 'border-[#0284C7] dark:border-sky-400 text-slate-950 dark:text-white font-semibold'
+                  : 'border-transparent hover:text-slate-950 dark:hover:text-white'
               }`}
             >
-              معاينة شرائح PDF
+              شرائح العرض
             </button>
             <button
               type="button"
               onClick={() => setActiveSection('all-pages')}
               className={`py-1 border-b-2 transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
                 activeSection === 'all-pages'
-                  ? 'border-[#0284C7] text-slate-950 font-semibold'
-                  : 'border-transparent hover:text-slate-900'
+                  ? 'border-[#0284C7] dark:border-sky-400 text-slate-950 dark:text-white font-semibold'
+                  : 'border-transparent hover:text-slate-950 dark:hover:text-white'
               }`}
             >
-              عرض كافة الصفحات
+              كافة الصفحات
             </button>
             <button
               type="button"
               onClick={() => setActiveSection('mapping')}
               className={`py-1 border-b-2 transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
                 activeSection === 'mapping'
-                  ? 'border-[#0284C7] text-slate-950 font-semibold'
-                  : 'border-transparent hover:text-slate-900'
+                  ? 'border-[#0284C7] dark:border-sky-400 text-slate-950 dark:text-white font-semibold'
+                  : 'border-transparent hover:text-slate-950 dark:hover:text-white'
               }`}
             >
-              الربط بالمحاضرة
+              المحاضرة والمحاكاة
             </button>
             <button
               type="button"
               onClick={() => setActiveSection('sources')}
               className={`py-1 border-b-2 transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
                 activeSection === 'sources'
-                  ? 'border-[#0284C7] text-slate-950 font-semibold'
-                  : 'border-transparent hover:text-slate-900'
+                  ? 'border-[#0284C7] dark:border-sky-400 text-slate-950 dark:text-white font-semibold'
+                  : 'border-transparent hover:text-slate-950 dark:hover:text-white'
               }`}
             >
               ملخص المصادر
@@ -219,8 +317,8 @@ export default function App() {
             <button
               type="button"
               onClick={handleDownloadPdf}
-              disabled={isExportingPdf}
-              className="inline-flex items-center gap-2 px-4 py-2 rounded-lg bg-[#0284C7] text-white text-xs sm:text-sm font-semibold hover:bg-[#0369A1] disabled:opacity-60 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+              disabled={isExportingPdf || filteredQuestions.length === 0}
+              className="inline-flex items-center gap-2 px-4 py-2 rounded-lg bg-[#0284C7] text-white text-xs sm:text-sm font-semibold hover:bg-[#0369A1] disabled:opacity-50 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
             >
               {isExportingPdf ? (
                 <>
@@ -242,14 +340,14 @@ export default function App() {
         </div>
       </header>
 
-      {/* Mobile Navigation Strip (only visible < md) */}
-      <div className="no-print md:hidden bg-white border-b border-slate-200 px-4 py-2 overflow-x-auto">
-        <div className="flex items-center gap-5 text-xs font-medium text-slate-600">
+      {/* Mobile Navigation Strip */}
+      <div className="no-print md:hidden bg-white dark:bg-[#0B1324] border-b border-slate-200 dark:border-slate-800 px-4 py-2 overflow-x-auto">
+        <div className="flex items-center gap-5 text-xs font-medium text-slate-600 dark:text-slate-300">
           {(
             [
-              ['studio', 'شرائح PDF'],
+              ['studio', 'شرائح العرض'],
               ['all-pages', 'كافة الصفحات'],
-              ['mapping', 'الربط بالمحاضرة'],
+              ['mapping', 'المحاضرة والمحاكاة'],
               ['sources', 'المصادر'],
             ] as const
           ).map(([id, label]) => (
@@ -259,7 +357,7 @@ export default function App() {
               onClick={() => setActiveSection(id)}
               className={`pb-1 border-b-2 whitespace-nowrap shrink-0 ${
                 activeSection === id
-                  ? 'border-[#0284C7] text-slate-950 font-semibold'
+                  ? 'border-[#0284C7] dark:border-sky-400 text-slate-950 dark:text-white font-semibold'
                   : 'border-transparent'
               }`}
             >
@@ -272,154 +370,279 @@ export default function App() {
       {/* =====================================================================
           MAIN INTERACTIVE WORKSPACE
       ===================================================================== */}
-      <main className="no-print flex-1 max-w-[1360px] w-full mx-auto px-4 sm:px-6 lg:px-8 py-6 sm:py-8 space-y-6">
-        {/* Compact Academic Context Strip */}
-        <section className="bg-white rounded-xl border border-slate-200 px-5 py-5 sm:px-6 sm:py-6 flex flex-col lg:flex-row lg:items-center justify-between gap-6">
-          <div className="space-y-2 max-w-3xl">
-            <div className="flex flex-wrap items-center gap-2 text-xs text-slate-500">
+      <main className="no-print flex-1 max-w-[1400px] w-full mx-auto px-4 sm:px-6 lg:px-8 py-6 sm:py-8 space-y-6">
+        {/* Academic Hero & Data-Show Launch Strip */}
+        <section className="bg-white dark:bg-[#0F172A] rounded-2xl border border-slate-200 dark:border-slate-800 px-5 py-5 sm:px-7 sm:py-6 flex flex-col lg:flex-row lg:items-center justify-between gap-6">
+          <div className="space-y-2.5 max-w-3xl">
+            <div className="flex flex-wrap items-center gap-2 text-xs text-slate-500 dark:text-slate-400">
               <span>{LECTURE_METADATA.universityAr}</span>
               <span aria-hidden="true">·</span>
               <span>{LECTURE_METADATA.collegeAr}</span>
               <span aria-hidden="true">·</span>
               <span>{LECTURE_METADATA.lecturerAr}</span>
             </div>
-            <h1 className="text-xl sm:text-2xl lg:text-[26px] font-bold text-slate-950 leading-snug text-balance">
+            <h1 className="text-xl sm:text-2xl lg:text-[28px] font-bold text-slate-950 dark:text-white leading-snug text-balance">
               أسئلة التصوير المقطعي المحوسب — المحاضرة السابعة (CT-Scan Lec. 7)
             </h1>
-            <p className="text-sm text-slate-600 leading-relaxed">
-              تم فحص <span className="font-mono-num font-semibold text-slate-900">319</span> سؤالاً عبر
-              ملفات الامتحانات الثلاثة واستخراج{' '}
-              <span className="font-mono-num font-semibold text-[#0284C7]">
+            <p className="text-sm text-slate-600 dark:text-slate-300 leading-relaxed">
+              منصة عرض وتدريس متكاملة للقاعة والداتا شو تضم{' '}
+              <span className="font-mono-num font-bold text-[#0284C7] dark:text-sky-400">
                 {EXTRACTED_QUESTIONS.length}
               </span>{' '}
-              سؤالاً مرتبطاً بالمحاضرة السابعة (منها{' '}
-              <span className="font-mono-num font-semibold text-emerald-700">{directTotal}</span>{' '}
-              مطابقة نصية مباشرة)، مجهّزة بصفحات أفقية (A4 Landscape) جاهزة للطباعة والتحميل.
+              سؤالاً مستخرجاً من الامتحانات الثلاثة (منها{' '}
+              <span className="font-mono-num font-bold text-emerald-700 dark:text-emerald-400">
+                {directTotal}
+              </span>{' '}
+              مطابقة نصية مباشرة)، مع الكشف التدريجي، مؤقت القاعة، المحاكاة التفاعلية، وتصدير PDF بالعرض.
             </p>
           </div>
 
-          <div className="flex items-center gap-5 shrink-0">
-            <div className="hidden sm:block">
-              <CtSchematicMotif className="w-20 h-20" variant="light" />
-            </div>
-            <div className="flex flex-col gap-2">
-              <button
-                type="button"
-                onClick={handlePrintLandscape}
-                className="inline-flex items-center justify-center gap-2 px-4 py-2 rounded-lg border border-slate-300 bg-white text-xs font-semibold text-slate-800 hover:bg-slate-50 transition-colors whitespace-nowrap cursor-pointer"
-              >
-                <Printer className="w-4 h-4 text-slate-600" />
-                <span>طباعة / حفظ PDF متجهي</span>
-              </button>
-              <div className="text-[11px] text-slate-500 text-center font-mono-num">
-                A4 Landscape · 297 × 210 mm
-              </div>
-            </div>
+          {/* Data-Show & Workspace Controls */}
+          <div className="flex flex-wrap items-center gap-2.5 shrink-0">
+            <button
+              type="button"
+              onClick={() => {
+                if (filteredQuestions.length > 0) setPresenterOpen(true);
+              }}
+              disabled={filteredQuestions.length === 0}
+              className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-slate-950 dark:bg-sky-400 text-white dark:text-slate-950 text-xs sm:text-sm font-bold hover:bg-slate-800 dark:hover:bg-sky-300 disabled:opacity-40 transition-colors whitespace-nowrap cursor-pointer"
+              title="بدء عرض ملء الشاشة للداتا شو (اختصار F)"
+            >
+              <Presentation className="w-4 h-4" />
+              <span>عرض على الداتا شو</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => setIsDark((prev) => !prev)}
+              className="inline-flex items-center gap-2 px-3.5 py-2.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-800/80 text-xs font-semibold text-slate-800 dark:text-slate-100 hover:bg-slate-100 dark:hover:bg-slate-700 transition-colors whitespace-nowrap cursor-pointer"
+              title="تبديل وضع القاعة المظلمة / المضيئة (اختصار D)"
+            >
+              {isDark ? (
+                <>
+                  <Sun className="w-4 h-4 text-amber-400" />
+                  <span>الوضع النهاري</span>
+                </>
+              ) : (
+                <>
+                  <Moon className="w-4 h-4 text-slate-600" />
+                  <span>وضع الأشعة الداكن</span>
+                </>
+              )}
+            </button>
+
+            <button
+              type="button"
+              onClick={cycleTextScale}
+              className="inline-flex items-center gap-1.5 px-3.5 py-2.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800/80 text-xs font-semibold text-slate-800 dark:text-slate-100 hover:bg-slate-50 dark:hover:bg-slate-700 transition-colors whitespace-nowrap cursor-pointer"
+              title="تغيير حجم خط العرض للداتا شو"
+            >
+              <Type className="w-4 h-4 text-[#0284C7] dark:text-sky-400" />
+              <span>{textScale === 'normal' ? 'حجم عادي' : textScale === 'large' ? 'خط كبير' : 'خط عملاق'}</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={handlePrintLandscape}
+              className="inline-flex items-center gap-1.5 px-3.5 py-2.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800/80 text-xs font-semibold text-slate-800 dark:text-slate-100 hover:bg-slate-50 dark:hover:bg-slate-700 transition-colors whitespace-nowrap cursor-pointer"
+            >
+              <Printer className="w-4 h-4 text-slate-600 dark:text-slate-300" />
+              <span>طباعة PDF</span>
+            </button>
           </div>
         </section>
 
         {/* Export Feedback Notification */}
         {exportStatusMsg && (
-          <div className="rounded-xl bg-emerald-50 border border-emerald-200 px-4 py-3 flex items-center justify-between gap-4 text-xs sm:text-sm text-emerald-900">
+          <div className="rounded-xl bg-emerald-50 dark:bg-emerald-950/50 border border-emerald-200 dark:border-emerald-800 px-4 py-3 flex items-center justify-between gap-4 text-xs sm:text-sm text-emerald-900 dark:text-emerald-200">
             <div className="flex items-center gap-2 font-medium">
-              <CheckCircle2 className="w-4 h-4 text-emerald-700 shrink-0" />
+              <CheckCircle2 className="w-4 h-4 text-emerald-700 dark:text-emerald-400 shrink-0" />
               <span>{exportStatusMsg}</span>
             </div>
             <button
               type="button"
               onClick={() => setExportStatusMsg(null)}
-              className="text-xs font-semibold text-emerald-800 hover:underline whitespace-nowrap cursor-pointer"
+              className="text-xs font-semibold text-emerald-800 dark:text-emerald-300 hover:underline whitespace-nowrap cursor-pointer"
             >
               إغلاق
             </button>
           </div>
         )}
 
-        {/* Workspace Controls Bar (Filters + Interactive Study Mode Switch) */}
+        {/* Workspace Controls Bar: Search + Filters + Study Mode */}
         {(activeSection === 'studio' || activeSection === 'all-pages') && (
-          <section className="flex flex-col xl:flex-row xl:items-center justify-between gap-4">
-            {/* Filter Segmented Bar */}
-            <div className="flex items-center gap-1 p-1 bg-slate-200/70 rounded-lg overflow-x-auto">
-              {(
-                [
-                  { id: 'all', label: `الكل (${EXTRACTED_QUESTIONS.length})` },
-                  { id: 'direct', label: `مطابقة مباشرة (${directTotal})` },
-                  { id: '23-24-1st', label: `23–24 الدور الأول (${countByExam['23-24-1st']})` },
-                  { id: '23-24-2nd', label: `23–24 الدور الثاني (${countByExam['23-24-2nd']})` },
-                  { id: '24-25-1st', label: `24–25 الدور الأول (${countByExam['24-25-1st']})` },
-                ] as const
-              ).map((tab) => (
-                <button
-                  key={tab.id}
-                  type="button"
-                  onClick={() => {
-                    setFilterMode(tab.id);
-                    setCurrentIndex(0);
-                  }}
-                  className={`px-3 py-1.5 rounded-md text-xs font-medium transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
-                    filterMode === tab.id
-                      ? 'bg-white text-slate-950 font-semibold shadow-sm'
-                      : 'text-slate-600 hover:text-slate-900'
-                  }`}
-                >
-                  {tab.label}
-                </button>
-              ))}
+          <section className="space-y-3">
+            <div className="flex flex-col xl:flex-row xl:items-center justify-between gap-3">
+              {/* Filter Segmented Bar */}
+              <div className="flex items-center gap-1 p-1 bg-slate-200/75 dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-800 overflow-x-auto">
+                {(
+                  [
+                    { id: 'all', label: `الكل (${EXTRACTED_QUESTIONS.length})` },
+                    { id: 'direct', label: `مطابقة مباشرة (${directTotal})` },
+                    { id: '23-24-1st', label: `23–24 الأول (${countByExam['23-24-1st']})` },
+                    { id: '23-24-2nd', label: `23–24 الثاني (${countByExam['23-24-2nd']})` },
+                    { id: '24-25-1st', label: `24–25 الأول (${countByExam['24-25-1st']})` },
+                    { id: 'bookmarked', label: `المفضلة (${bookmarks.length})` },
+                  ] as const
+                ).map((tab) => (
+                  <button
+                    key={tab.id}
+                    type="button"
+                    onClick={() => {
+                      setFilterMode(tab.id);
+                      setCurrentIndex(0);
+                    }}
+                    className={`px-3 py-1.5 rounded-lg text-xs font-medium transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+                      filterMode === tab.id
+                        ? 'bg-white dark:bg-slate-800 text-slate-950 dark:text-white font-semibold shadow-sm'
+                        : 'text-slate-600 dark:text-slate-400 hover:text-slate-950 dark:hover:text-slate-200'
+                    }`}
+                  >
+                    {tab.label}
+                  </button>
+                ))}
+              </div>
+
+              {/* Instant Search Input + Mode Switch */}
+              <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2.5">
+                <div className="relative flex-1 sm:w-64">
+                  <Search className="w-4 h-4 text-slate-400 absolute right-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+                  <input
+                    type="text"
+                    value={searchQuery}
+                    onChange={(e) => {
+                      setSearchQuery(e.target.value);
+                      setCurrentIndex(0);
+                    }}
+                    placeholder="ابحث في الأسئلة أو نص المحاضرة..."
+                    className="w-full pr-9 pl-8 py-2 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#0F172A] text-xs text-slate-900 dark:text-slate-100 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-[#0284C7]"
+                  />
+                  {searchQuery && (
+                    <button
+                      type="button"
+                      onClick={() => setSearchQuery('')}
+                      className="absolute left-2.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 cursor-pointer"
+                      aria-label="مسح البحث"
+                    >
+                      <X className="w-3.5 h-3.5" />
+                    </button>
+                  )}
+                </div>
+
+                <div className="flex items-center gap-1 p-1 bg-slate-200/75 dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-800 shrink-0">
+                  <button
+                    type="button"
+                    onClick={() => setStudyMode('solution')}
+                    className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+                      studyMode === 'solution'
+                        ? 'bg-white dark:bg-slate-800 text-slate-950 dark:text-white font-semibold shadow-sm'
+                        : 'text-slate-600 dark:text-slate-400 hover:text-slate-950 dark:hover:text-slate-200'
+                    }`}
+                  >
+                    <FileText className="w-3.5 h-3.5 text-[#0284C7] dark:text-sky-400" />
+                    <span>الحلول الكاملة</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setStudyMode('practice')}
+                    className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+                      studyMode === 'practice'
+                        ? 'bg-white dark:bg-slate-800 text-slate-950 dark:text-white font-semibold shadow-sm'
+                        : 'text-slate-600 dark:text-slate-400 hover:text-slate-950 dark:hover:text-slate-200'
+                    }`}
+                  >
+                    <GraduationCap className="w-3.5 h-3.5 text-emerald-600 dark:text-emerald-400" />
+                    <span>اختبار تفاعلي</span>
+                  </button>
+                </div>
+              </div>
             </div>
 
-            {/* Study Mode Toggle + Practice Score */}
-            <div className="flex flex-wrap items-center justify-between xl:justify-end gap-3">
-              {studyMode === 'practice' && (
-                <div className="flex items-center gap-3 text-xs text-slate-600 px-2">
+            {/* Live Practice Progress Strip */}
+            {studyMode === 'practice' && filteredQuestions.length > 0 && (
+              <div className="bg-white dark:bg-[#0F172A] rounded-xl border border-slate-200 dark:border-slate-800 px-4 py-3 flex flex-wrap items-center justify-between gap-4">
+                <div className="flex items-center gap-4 text-xs text-slate-600 dark:text-slate-300">
                   <span>
-                    النتيجة:{' '}
-                    <strong className="font-mono-num text-emerald-700">
-                      {practiceStats.correct}
-                    </strong>{' '}
-                    / <span className="font-mono-num">{practiceStats.answered}</span> مجاب عليها
+                    التقدم:{' '}
+                    <strong className="font-mono-num text-slate-950 dark:text-white">
+                      {practiceStats.answered} / {practiceStats.total}
+                    </strong>
                   </span>
+                  <span aria-hidden="true">·</span>
+                  <span>
+                    الإجابات الصحيحة:{' '}
+                    <strong className="font-mono-num text-emerald-700 dark:text-emerald-400">
+                      {practiceStats.correct}
+                    </strong>
+                  </span>
+                  {practiceStats.answered > 0 && (
+                    <>
+                      <span aria-hidden="true">·</span>
+                      <span>
+                        الدقة:{' '}
+                        <strong className="font-mono-num text-[#0284C7] dark:text-sky-400">
+                          {practiceStats.accuracy}%
+                        </strong>
+                      </span>
+                    </>
+                  )}
+                </div>
+
+                <div className="flex items-center gap-3">
+                  <div className="w-32 sm:w-44 h-2 rounded-full bg-slate-100 dark:bg-slate-800 overflow-hidden">
+                    <div
+                      className="h-full bg-emerald-600 dark:bg-emerald-500 transition-all duration-300"
+                      style={{
+                        width: `${
+                          practiceStats.total > 0
+                            ? Math.round((practiceStats.answered / practiceStats.total) * 100)
+                            : 0
+                        }%`,
+                      }}
+                    />
+                  </div>
                   {practiceStats.answered > 0 && (
                     <button
                       type="button"
                       onClick={handleResetPractice}
-                      className="inline-flex items-center gap-1 text-slate-600 hover:text-slate-900 font-semibold cursor-pointer"
+                      className="inline-flex items-center gap-1 text-xs font-semibold text-slate-600 dark:text-slate-300 hover:text-slate-950 dark:hover:text-white cursor-pointer"
                     >
                       <RotateCcw className="w-3.5 h-3.5" />
-                      <span>إعادة</span>
+                      <span>إعادة المحاولة</span>
                     </button>
                   )}
                 </div>
-              )}
-
-              <div className="flex items-center gap-1 p-1 bg-slate-200/70 rounded-lg">
-                <button
-                  type="button"
-                  onClick={() => setStudyMode('solution')}
-                  className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md text-xs font-medium transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
-                    studyMode === 'solution'
-                      ? 'bg-white text-slate-950 font-semibold shadow-sm'
-                      : 'text-slate-600 hover:text-slate-900'
-                  }`}
-                >
-                  <FileText className="w-3.5 h-3.5 text-[#0284C7]" />
-                  <span>عرض الحلول (مطابق للـ PDF)</span>
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setStudyMode('practice')}
-                  className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md text-xs font-medium transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
-                    studyMode === 'practice'
-                      ? 'bg-white text-slate-950 font-semibold shadow-sm'
-                      : 'text-slate-600 hover:text-slate-900'
-                  }`}
-                >
-                  <GraduationCap className="w-3.5 h-3.5 text-emerald-600" />
-                  <span>اختبر نفسك تفاعلياً</span>
-                </button>
               </div>
-            </div>
+            )}
           </section>
         )}
+
+        {/* Empty State for Search / Bookmarks */}
+        {(activeSection === 'studio' || activeSection === 'all-pages') &&
+          filteredQuestions.length === 0 && (
+            <section className="bg-white dark:bg-[#0F172A] rounded-2xl border border-slate-200 dark:border-slate-800 p-10 text-center space-y-3">
+              <div className="text-base font-bold text-slate-900 dark:text-white">
+                {filterMode === 'bookmarked'
+                  ? 'لا توجد أسئلة محفوظة في المفضلة بعد'
+                  : 'لم يتم العثور على أسئلة مطابقة لبحثك'}
+              </div>
+              <p className="text-xs sm:text-sm text-slate-600 dark:text-slate-400">
+                {filterMode === 'bookmarked'
+                  ? 'اضغط على أيقونة الحفظ (Bookmark) في أعلى أي شريحة لحفظ الأسئلة المهمة ومراجعتها أو تصديرها في PDF مخصص.'
+                  : 'جرّب كلمات أخرى مثل: gantry أو superimposition أو qualitative أو تراكب.'}
+              </p>
+              <button
+                type="button"
+                onClick={() => {
+                  setFilterMode('all');
+                  setSearchQuery('');
+                }}
+                className="inline-flex items-center gap-2 px-4 py-2 rounded-lg bg-[#0284C7] text-white text-xs font-semibold hover:bg-[#0369A1] cursor-pointer"
+              >
+                <span>عرض جميع الأسئلة ({EXTRACTED_QUESTIONS.length})</span>
+              </button>
+            </section>
+          )}
 
         {/* ===================================================================
             VIEW 1: LANDSCAPE PDF SLIDE STUDIO (Interactive Single-Page Preview)
@@ -440,25 +663,28 @@ export default function App() {
                 selectedChoice={answers[activeQuestion.id]}
                 onSelectChoice={(letter) => handleSelectChoice(activeQuestion.id, letter)}
                 onRevealAnswer={() => handleRevealOne(activeQuestion.id)}
+                textScale={textScale}
+                isBookmarked={bookmarks.includes(activeQuestion.id)}
+                onToggleBookmark={() => toggleBookmark(activeQuestion.id)}
               />
 
               {/* Slide Navigation Footer */}
-              <div className="bg-white rounded-xl border border-slate-200 px-4 py-3 flex items-center justify-between gap-4">
+              <div className="bg-white dark:bg-[#0F172A] rounded-xl border border-slate-200 dark:border-slate-800 px-4 py-3 flex items-center justify-between gap-4">
                 <button
                   type="button"
                   onClick={() => setCurrentIndex((prev) => Math.max(prev - 1, 0))}
                   disabled={currentIndex === 0}
-                  className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg border border-slate-200 bg-white text-xs sm:text-sm font-semibold text-slate-800 hover:bg-slate-50 disabled:opacity-40 transition-colors cursor-pointer whitespace-nowrap"
+                  className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-xs sm:text-sm font-semibold text-slate-800 dark:text-slate-100 hover:bg-slate-50 dark:hover:bg-slate-700 disabled:opacity-40 transition-colors cursor-pointer whitespace-nowrap"
                 >
                   <ChevronRight className="w-4 h-4" />
                   <span>السؤال السابق</span>
                 </button>
 
-                <div className="text-xs text-slate-500 text-center">
-                  <span className="font-mono-num font-semibold text-slate-900">
+                <div className="text-xs text-slate-500 dark:text-slate-400 text-center">
+                  <span className="font-mono-num font-bold text-slate-900 dark:text-white">
                     {currentIndex + 1} / {filteredQuestions.length}
                   </span>
-                  <span className="hidden sm:inline"> · استخدم أسهم لوحة المفاتيح للتنقل السريع</span>
+                  <span className="hidden sm:inline"> · اضغط F لوضع الداتا شو أو الأسهم للتنقل</span>
                 </div>
 
                 <button
@@ -467,7 +693,7 @@ export default function App() {
                     setCurrentIndex((prev) => Math.min(prev + 1, filteredQuestions.length - 1))
                   }
                   disabled={currentIndex === filteredQuestions.length - 1}
-                  className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg bg-slate-900 text-white text-xs sm:text-sm font-semibold hover:bg-slate-800 disabled:opacity-40 transition-colors cursor-pointer whitespace-nowrap"
+                  className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg bg-slate-900 dark:bg-sky-500 text-white dark:text-slate-950 text-xs sm:text-sm font-bold hover:bg-slate-800 dark:hover:bg-sky-400 disabled:opacity-40 transition-colors cursor-pointer whitespace-nowrap"
                 >
                   <span>السؤال التالي</span>
                   <ChevronLeft className="w-4 h-4" />
@@ -476,33 +702,38 @@ export default function App() {
             </div>
 
             {/* Right Sidebar: Compact Question Index (3 cols) */}
-            <aside className="xl:col-span-3 bg-white rounded-xl border border-slate-200 overflow-hidden flex flex-col xl:max-h-[720px]">
-              <div className="px-4 py-3.5 bg-slate-50 border-b border-slate-200 flex items-center justify-between">
-                <span className="text-xs font-bold text-slate-900">فهرس صفحات الـ PDF</span>
-                <span className="text-xs font-mono-num text-slate-500">
-                  {filteredQuestions.length} صفحة
+            <aside className="xl:col-span-3 bg-white dark:bg-[#0F172A] rounded-2xl border border-slate-200 dark:border-slate-800 overflow-hidden flex flex-col xl:max-h-[700px]">
+              <div className="px-4 py-3.5 bg-slate-50 dark:bg-slate-900/80 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between">
+                <span className="text-xs font-bold text-slate-900 dark:text-white">
+                  فهرس الشرائح ({filteredQuestions.length})
+                </span>
+                <span className="text-xs font-mono-num text-slate-500 dark:text-slate-400">
+                  A4 Landscape
                 </span>
               </div>
-              <div className="divide-y divide-slate-100 overflow-y-auto">
+              <div className="divide-y divide-slate-100 dark:divide-slate-800/80 overflow-y-auto">
                 {filteredQuestions.map((q, idx) => {
                   const isCurrent = idx === currentIndex;
                   const picked = answers[q.id];
                   const isRight = picked === q.correctLetter;
+                  const isStarred = bookmarks.includes(q.id);
 
                   return (
                     <button
                       key={q.id}
                       type="button"
                       onClick={() => setCurrentIndex(idx)}
-                      className={`w-full text-right px-4 py-3 transition-colors cursor-pointer flex items-start justify-between gap-3 ${
-                        isCurrent ? 'bg-sky-50/80' : 'hover:bg-slate-50'
+                      className={`w-full text-right px-4 py-3 transition-colors cursor-pointer flex items-start justify-between gap-2.5 ${
+                        isCurrent
+                          ? 'bg-sky-50/90 dark:bg-sky-950/50'
+                          : 'hover:bg-slate-50 dark:hover:bg-slate-800/50'
                       }`}
                     >
                       <div className="min-w-0">
-                        <div className="flex items-center gap-2 text-[11px] text-slate-500">
+                        <div className="flex items-center gap-1.5 text-[11px] text-slate-500 dark:text-slate-400">
                           <span
                             className={`font-mono-num font-bold ${
-                              isCurrent ? 'text-[#0284C7]' : 'text-slate-700'
+                              isCurrent ? 'text-[#0284C7] dark:text-sky-400' : 'text-slate-700 dark:text-slate-300'
                             }`}
                           >
                             {String(idx + 1).padStart(2, '0')}
@@ -514,22 +745,29 @@ export default function App() {
                         </div>
                         <div
                           className={`text-xs mt-1 line-clamp-2 leading-snug ${
-                            isCurrent ? 'font-bold text-slate-950' : 'font-medium text-slate-700'
+                            isCurrent
+                              ? 'font-bold text-slate-950 dark:text-white'
+                              : 'font-medium text-slate-700 dark:text-slate-300'
                           }`}
                         >
                           {q.topicAr}
                         </div>
                       </div>
 
-                      {picked && (
-                        <span
-                          className={`text-[11px] font-mono-num font-bold shrink-0 mt-0.5 ${
-                            isRight ? 'text-emerald-600' : 'text-rose-600'
-                          }`}
-                        >
-                          {isRight ? '✓' : '✕'}
-                        </span>
-                      )}
+                      <div className="flex items-center gap-1.5 shrink-0 mt-0.5">
+                        {isStarred && <Bookmark className="w-3.5 h-3.5 text-amber-500 fill-amber-500" />}
+                        {picked && (
+                          <span
+                            className={`text-xs font-mono-num font-bold ${
+                              isRight
+                                ? 'text-emerald-600 dark:text-emerald-400'
+                                : 'text-rose-600 dark:text-rose-400'
+                            }`}
+                          >
+                            {isRight ? '✓' : '✕'}
+                          </span>
+                        )}
+                      </div>
                     </button>
                   );
                 })}
@@ -541,14 +779,14 @@ export default function App() {
         {/* ===================================================================
             VIEW 2: ALL LANDSCAPE PDF PAGES (Vertical Document Sheet Preview)
         =================================================================== */}
-        {activeSection === 'all-pages' && (
+        {activeSection === 'all-pages' && filteredQuestions.length > 0 && (
           <section className="space-y-6">
-            <div className="flex flex-wrap items-center justify-between gap-4 border-b border-slate-200 pb-4">
+            <div className="flex flex-wrap items-center justify-between gap-4 border-b border-slate-200 dark:border-slate-800 pb-4">
               <div>
-                <h2 className="text-lg sm:text-xl font-bold text-slate-900">
+                <h2 className="text-lg sm:text-xl font-bold text-slate-900 dark:text-white">
                   معاينة جميع صفحات ملف الـ PDF بالعرض ({filteredQuestions.length + 1} صفحة)
                 </h2>
-                <p className="text-xs sm:text-sm text-slate-600 mt-0.5">
+                <p className="text-xs sm:text-sm text-slate-600 dark:text-slate-300 mt-0.5">
                   صفحة غلاف أفقية متبوعة بصفحة مستقلة لكل سؤال تحتوي على السؤال، الاختيارات مع توضيح الإجابة الصحيحة، والنص المرجعي من المحاضرة.
                 </p>
               </div>
@@ -564,8 +802,8 @@ export default function App() {
             </div>
 
             {/* Cover Page Preview Card */}
-            <div className="bg-white rounded-xl border border-slate-200 shadow-sm overflow-hidden grid grid-cols-1 lg:grid-cols-12 lg:aspect-[297/210]">
-              <div className="lg:col-span-5 bg-[#0F172A] text-white p-8 flex flex-col items-center justify-center text-center gap-5">
+            <div className="bg-white dark:bg-[#0F172A] rounded-2xl border border-slate-200 dark:border-slate-800 shadow-sm overflow-hidden grid grid-cols-1 lg:grid-cols-12 lg:aspect-[297/210]">
+              <div className="lg:col-span-5 bg-[#0F172A] dark:bg-[#060B16] text-white p-8 flex flex-col items-center justify-center text-center gap-5">
                 <CtSchematicMotif className="w-44 h-44" variant="dark" />
                 <div className="space-y-1.5" dir="ltr">
                   <div className="text-xs font-mono-num text-sky-400 tracking-wider">
@@ -583,39 +821,41 @@ export default function App() {
 
               <div className="lg:col-span-7 p-8 sm:p-10 flex flex-col justify-between gap-6">
                 <div className="space-y-3">
-                  <div className="text-xs font-semibold text-[#0284C7]">
+                  <div className="text-xs font-semibold text-[#0284C7] dark:text-sky-400">
                     {LECTURE_METADATA.universityAr} · {LECTURE_METADATA.collegeAr}
                   </div>
-                  <h3 className="text-2xl sm:text-3xl font-bold text-slate-950 leading-tight">
+                  <h3 className="text-2xl sm:text-3xl font-bold text-slate-950 dark:text-white leading-tight">
                     بنك أسئلة التصوير المقطعي المحوسب المرتبطة بالمحاضرة السابعة
                   </h3>
-                  <p className="text-sm text-slate-600 leading-relaxed">
+                  <p className="text-sm text-slate-600 dark:text-slate-300 leading-relaxed">
                     مجموعة منقّحة وموثّقة من ملفات الامتحانات الثلاثة ({filterLabelAr})، مصممة بصفحات
-                    أفقية (A4 Landscape) لتسهيل المراجعة السريعة وربط كل سؤال بالنص الحرفي من
-                    المحاضرة.
+                    أفقية (A4 Landscape) لتسهيل العرض على الداتا شو والمراجعة السريعة وربط كل سؤال بالنص
+                    الحرفي من المحاضرة.
                   </p>
                 </div>
 
-                <div className="grid grid-cols-3 gap-4 border-y border-slate-200 py-5">
+                <div className="grid grid-cols-3 gap-4 border-y border-slate-200 dark:border-slate-800 py-5">
                   <div>
-                    <div className="text-xs text-slate-500">عدد الأسئلة</div>
-                    <div className="text-2xl font-mono-num font-bold text-[#0284C7] mt-1">
+                    <div className="text-xs text-slate-500 dark:text-slate-400">عدد الأسئلة</div>
+                    <div className="text-2xl font-mono-num font-bold text-[#0284C7] dark:text-sky-400 mt-1">
                       {filteredQuestions.length}
                     </div>
                   </div>
                   <div>
-                    <div className="text-xs text-slate-500">صفحات الملف</div>
-                    <div className="text-2xl font-mono-num font-bold text-slate-900 mt-1">
+                    <div className="text-xs text-slate-500 dark:text-slate-400">صفحات الملف</div>
+                    <div className="text-2xl font-mono-num font-bold text-slate-900 dark:text-white mt-1">
                       {filteredQuestions.length + 1}
                     </div>
                   </div>
                   <div>
-                    <div className="text-xs text-slate-500">اتجاه الصفحات</div>
-                    <div className="text-base font-bold text-emerald-700 mt-2">بالعرض (Landscape)</div>
+                    <div className="text-xs text-slate-500 dark:text-slate-400">اتجاه الصفحات</div>
+                    <div className="text-base font-bold text-emerald-700 dark:text-emerald-400 mt-2">
+                      بالعرض (Landscape)
+                    </div>
                   </div>
                 </div>
 
-                <div className="text-xs text-slate-500 flex flex-wrap items-center justify-between gap-2">
+                <div className="text-xs text-slate-500 dark:text-slate-400 flex flex-wrap items-center justify-between gap-2">
                   <span>صفحة الغلاف · 01 / {filteredQuestions.length + 1}</span>
                   <span className="font-mono-num" dir="ltr">
                     A4 Landscape · 297 × 210 mm
@@ -636,6 +876,9 @@ export default function App() {
                   selectedChoice={answers[q.id]}
                   onSelectChoice={(letter) => handleSelectChoice(q.id, letter)}
                   onRevealAnswer={() => handleRevealOne(q.id)}
+                  textScale={textScale}
+                  isBookmarked={bookmarks.includes(q.id)}
+                  onToggleBookmark={() => toggleBookmark(q.id)}
                 />
               ))}
             </div>
@@ -643,7 +886,7 @@ export default function App() {
         )}
 
         {/* ===================================================================
-            VIEW 3: LECTURE-TO-EXAM MAPPING MATRIX
+            VIEW 3: LECTURE MAPPING + INTERACTIVE CT VISUAL SIMULATOR
         =================================================================== */}
         {activeSection === 'mapping' && (
           <LectureMappingView
@@ -657,11 +900,11 @@ export default function App() {
         =================================================================== */}
         {activeSection === 'sources' && (
           <section className="space-y-6">
-            <div className="border-b border-slate-200 pb-4">
-              <h2 className="text-xl sm:text-2xl font-bold text-slate-900">
+            <div className="border-b border-slate-200 dark:border-slate-800 pb-4">
+              <h2 className="text-xl sm:text-2xl font-bold text-slate-900 dark:text-white">
                 تقرير فحص الملفات الأربعة ومطابقة الأسئلة
               </h2>
-              <p className="text-sm text-slate-600 mt-1">
+              <p className="text-sm text-slate-600 dark:text-slate-300 mt-1">
                 ملخص دقيق لنتائج فرز أسئلة الامتحانات الثلاثة مقابل محتوى ملف المحاضرة السابعة (lec_7._CT-Scan).
               </p>
             </div>
@@ -675,34 +918,37 @@ export default function App() {
                 return (
                   <div
                     key={file.id}
-                    className="bg-white rounded-xl border border-slate-200 p-5 flex flex-col justify-between gap-5"
+                    className="bg-white dark:bg-[#0F172A] rounded-2xl border border-slate-200 dark:border-slate-800 p-5 flex flex-col justify-between gap-5"
                   >
                     <div className="space-y-1.5">
-                      <div className="text-xs font-mono-num text-[#0284C7]" dir="ltr">
+                      <div className="text-xs font-mono-num text-[#0284C7] dark:text-sky-400" dir="ltr">
                         {file.fileName}
                       </div>
-                      <h3 className="text-base font-bold text-slate-900">{file.labelAr}</h3>
-                      <div className="text-xs text-slate-500">
-                        إجمالي أسئلة الملف: <span className="font-mono-num">{file.totalInFile}</span> سؤالاً
+                      <h3 className="text-base font-bold text-slate-900 dark:text-white">
+                        {file.labelAr}
+                      </h3>
+                      <div className="text-xs text-slate-500 dark:text-slate-400">
+                        إجمالي أسئلة الملف:{' '}
+                        <span className="font-mono-num">{file.totalInFile}</span> سؤالاً
                       </div>
                     </div>
 
-                    <div className="grid grid-cols-3 gap-3 pt-4 border-t border-slate-100">
+                    <div className="grid grid-cols-3 gap-3 pt-4 border-t border-slate-100 dark:border-slate-800">
                       <div>
-                        <div className="text-[11px] text-slate-500">المستخرجة</div>
-                        <div className="text-xl font-mono-num font-bold text-slate-950">
+                        <div className="text-[11px] text-slate-500 dark:text-slate-400">المستخرجة</div>
+                        <div className="text-xl font-mono-num font-bold text-slate-950 dark:text-white">
                           {matched.length}
                         </div>
                       </div>
                       <div>
-                        <div className="text-[11px] text-slate-500">مباشرة</div>
-                        <div className="text-xl font-mono-num font-bold text-emerald-700">
+                        <div className="text-[11px] text-slate-500 dark:text-slate-400">مباشرة</div>
+                        <div className="text-xl font-mono-num font-bold text-emerald-700 dark:text-emerald-400">
                           {direct}
                         </div>
                       </div>
                       <div>
-                        <div className="text-[11px] text-slate-500">مرتبطة</div>
-                        <div className="text-xl font-mono-num font-bold text-[#0284C7]">
+                        <div className="text-[11px] text-slate-500 dark:text-slate-400">مرتبطة</div>
+                        <div className="text-xl font-mono-num font-bold text-[#0284C7] dark:text-sky-400">
                           {related}
                         </div>
                       </div>
@@ -712,10 +958,11 @@ export default function App() {
                       type="button"
                       onClick={() => {
                         setFilterMode(file.id);
+                        setSearchQuery('');
                         setCurrentIndex(0);
                         setActiveSection('studio');
                       }}
-                      className="w-full py-2 px-3 rounded-lg border border-slate-200 bg-slate-50 text-xs font-semibold text-slate-800 hover:bg-slate-100 transition-colors cursor-pointer"
+                      className="w-full py-2.5 px-3 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 text-xs font-semibold text-slate-800 dark:text-slate-100 hover:bg-slate-100 dark:hover:bg-slate-700 transition-colors cursor-pointer"
                     >
                       استعراض أسئلة هذا الملف ({matched.length})
                     </button>
@@ -725,48 +972,57 @@ export default function App() {
             </div>
 
             {/* Detailed Audit Table */}
-            <div className="bg-white rounded-xl border border-slate-200 overflow-hidden">
-              <div className="px-5 py-4 bg-slate-50 border-b border-slate-200 flex items-center justify-between">
-                <div className="flex items-center gap-2 text-sm font-bold text-slate-900">
-                  <Layers className="w-4 h-4 text-[#0284C7]" />
+            <div className="bg-white dark:bg-[#0F172A] rounded-2xl border border-slate-200 dark:border-slate-800 overflow-hidden">
+              <div className="px-5 py-4 bg-slate-50 dark:bg-slate-900/70 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between">
+                <div className="flex items-center gap-2 text-sm font-bold text-slate-900 dark:text-white">
+                  <Layers className="w-4 h-4 text-[#0284C7] dark:text-sky-400" />
                   <span>الجدول الكامل للأسئلة المستخرجة ({EXTRACTED_QUESTIONS.length} سؤالاً)</span>
                 </div>
               </div>
               <div className="overflow-x-auto">
                 <table className="w-full text-right text-xs sm:text-sm">
-                  <thead className="bg-slate-50 border-b border-slate-200 text-slate-600 text-xs">
+                  <thead className="bg-slate-50 dark:bg-slate-900/50 border-b border-slate-200 dark:border-slate-800 text-slate-600 dark:text-slate-300 text-xs">
                     <tr>
                       <th className="py-3 px-4 font-semibold">#</th>
                       <th className="py-3 px-4 font-semibold">ملف الامتحان</th>
-                      <th className="py-3 px-4 font-semibold">رقم السؤال</th>
+                      <th className="py-3 px-4 font-semibold">الرقم</th>
                       <th className="py-3 px-4 font-semibold">السؤال</th>
                       <th className="py-3 px-4 font-semibold">الإجابة</th>
                       <th className="py-3 px-4 font-semibold">موقع النص في المحاضرة</th>
                     </tr>
                   </thead>
-                  <tbody className="divide-y divide-slate-100">
+                  <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
                     {EXTRACTED_QUESTIONS.map((q, idx) => (
                       <tr
                         key={q.id}
                         onClick={() => handleJumpToQuestion(q.id)}
-                        className="hover:bg-sky-50/50 transition-colors cursor-pointer"
+                        className="hover:bg-sky-50/60 dark:hover:bg-sky-950/30 transition-colors cursor-pointer"
                       >
-                        <td className="py-3 px-4 font-mono-num text-slate-500">
+                        <td className="py-3 px-4 font-mono-num text-slate-500 dark:text-slate-400">
                           {String(idx + 1).padStart(2, '0')}
                         </td>
-                        <td className="py-3 px-4 whitespace-nowrap text-slate-700">
+                        <td className="py-3 px-4 whitespace-nowrap text-slate-700 dark:text-slate-300">
                           {q.examLabelAr}
                         </td>
-                        <td className="py-3 px-4 font-mono-num font-semibold text-[#0284C7]" dir="ltr">
+                        <td
+                          className="py-3 px-4 font-mono-num font-semibold text-[#0284C7] dark:text-sky-400"
+                          dir="ltr"
+                        >
                           {q.originalQNum}
                         </td>
-                        <td className="py-3 px-4 font-latin text-slate-900 max-w-md" dir="ltr">
+                        <td
+                          className="py-3 px-4 font-latin text-slate-900 dark:text-slate-100 max-w-md"
+                          dir="ltr"
+                        >
                           {q.question}
                         </td>
-                        <td className="py-3 px-4 font-mono-num font-bold text-emerald-700 whitespace-nowrap">
+                        <td className="py-3 px-4 font-mono-num font-bold text-emerald-700 dark:text-emerald-400 whitespace-nowrap">
                           {q.correctLetter}
                         </td>
-                        <td className="py-3 px-4 font-mono-num text-xs text-slate-600 whitespace-nowrap" dir="ltr">
+                        <td
+                          className="py-3 px-4 font-mono-num text-xs text-slate-600 dark:text-slate-400 whitespace-nowrap"
+                          dir="ltr"
+                        >
                           {q.lectureSlideRef}
                         </td>
                       </tr>
@@ -780,23 +1036,41 @@ export default function App() {
       </main>
 
       {/* Quiet Academic Footer */}
-      <footer className="no-print border-t border-slate-200 bg-white mt-12">
-        <div className="max-w-[1360px] mx-auto px-4 sm:px-6 lg:px-8 py-5 flex flex-col sm:flex-row items-center justify-between gap-3 text-xs text-slate-500">
+      <footer className="no-print border-t border-slate-200 dark:border-slate-800 bg-white dark:bg-[#0B1324] mt-12">
+        <div className="max-w-[1400px] mx-auto px-4 sm:px-6 lg:px-8 py-5 flex flex-col sm:flex-row items-center justify-between gap-3 text-xs text-slate-500 dark:text-slate-400">
           <span>
             {LECTURE_METADATA.universityAr} · {LECTURE_METADATA.courseAr} · {LECTURE_METADATA.lecturerAr}
           </span>
           <span className="font-mono-num" dir="ltr">
-            {EXTRACTED_QUESTIONS.length} Questions Extracted · A4 Landscape PDF Ready
+            {EXTRACTED_QUESTIONS.length} Questions · Data Show &amp; A4 Landscape PDF Ready
           </span>
         </div>
       </footer>
+
+      {/* =====================================================================
+          FULLSCREEN DATA-SHOW PRESENTER OVERLAY
+      ===================================================================== */}
+      {presenterOpen && filteredQuestions.length > 0 && (
+        <DataShowPresenter
+          questions={filteredQuestions}
+          currentIndex={currentIndex}
+          onChangeIndex={setCurrentIndex}
+          onClose={() => setPresenterOpen(false)}
+          isDark={isDark}
+          onToggleTheme={() => setIsDark((prev) => !prev)}
+          textScale={textScale}
+          onChangeTextScale={setTextScale}
+          bookmarks={bookmarks}
+          onToggleBookmark={toggleBookmark}
+        />
+      )}
 
       {/* =====================================================================
           HIDDEN PRINT-ONLY A4 LANDSCAPE DECK (for native vector window.print())
       ===================================================================== */}
       <div className="print-only-deck">
         {/* Printable Landscape Cover Slide */}
-        <div className="print-landscape-page bg-white grid grid-cols-12 overflow-hidden">
+        <div className="print-landscape-page bg-white text-slate-900 grid grid-cols-12 overflow-hidden">
           <div className="col-span-5 bg-[#0F172A] text-white p-10 flex flex-col items-center justify-center text-center gap-6">
             <CtSchematicMotif className="w-48 h-48" variant="dark" />
             <div className="space-y-2" dir="ltr">

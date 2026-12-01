@@ -1,42 +1,66 @@
 import fs from 'fs';
+import os from 'os';
 import path from 'path';
 import React from 'react';
 import { renderToString } from 'react-dom/server';
 import { buildSync } from 'esbuild';
+import { build as viteBuild } from 'vite';
+import react from '@vitejs/plugin-react';
+import tailwindcss from '@tailwindcss/vite';
 import App from '../src/App';
 
-const rootDir = process.cwd();
-const existingIndexPath = path.join(rootDir, 'index.html');
-const existingHtml = fs.readFileSync(existingIndexPath, 'utf8');
-const styleMatch = existingHtml.match(/<style>([\s\S]*?)<\/style>/);
+async function run() {
+  const rootDir = process.cwd();
+  const tmpOutDir = fs.mkdtempSync(path.join(os.tmpdir(), 'ct-tailwind-css-'));
 
-if (!styleMatch) {
-  throw new Error('Compiled CSS <style> block not found in index.html');
-}
+  try {
+    // 1. Compile fresh Tailwind v4 CSS cleanly via Vite programmatic build
+    await viteBuild({
+      root: rootDir,
+      configFile: false,
+      logLevel: 'silent',
+      plugins: [react(), tailwindcss()],
+      build: {
+        outDir: tmpOutDir,
+        emptyOutDir: true,
+        rollupOptions: {
+          input: path.join(rootDir, 'src', 'main.tsx'),
+        },
+      },
+    });
 
-const cssContent = styleMatch[1].replace(/<\/style/gi, '<\\/style');
+    const assetsDir = path.join(tmpOutDir, 'assets');
+    const cssFile = fs.readdirSync(assetsDir).find((f) => f.endsWith('.css'));
+    if (!cssFile) {
+      throw new Error('Failed to generate compiled Tailwind CSS file.');
+    }
 
-// Pre-render the complete initial UI directly into <div id="root"> so the page
-// displays full content immediately at 0ms even before JS executes.
-const preRenderedMarkup = renderToString(React.createElement(App));
+    const cssContent = fs
+      .readFileSync(path.join(assetsDir, cssFile), 'utf8')
+      .replace(/<\/style/gi, '<\\/style');
 
-const result = buildSync({
-  entryPoints: [path.join(rootDir, 'src', 'standalone-entry.tsx')],
-  bundle: true,
-  minify: true,
-  legalComments: 'none',
-  format: 'iife',
-  jsx: 'automatic',
-  target: ['es2020'],
-  write: false,
-  define: {
-    'process.env.NODE_ENV': '"production"',
-  },
-});
+    // 2. Pre-render the complete initial UI directly into <div id="root">
+    const preRenderedMarkup = renderToString(React.createElement(App));
 
-const jsContent = result.outputFiles[0].text.replace(/<\/script/gi, '<\\/script');
+    // 3. Bundle standalone hydration IIFE via esbuild
+    const result = buildSync({
+      entryPoints: [path.join(rootDir, 'src', 'standalone-entry.tsx')],
+      bundle: true,
+      minify: true,
+      legalComments: 'none',
+      format: 'iife',
+      jsx: 'automatic',
+      target: ['es2020'],
+      write: false,
+      define: {
+        'process.env.NODE_ENV': '"production"',
+      },
+    });
 
-const html = `<!doctype html>
+    const jsContent = result.outputFiles[0].text.replace(/<\/script/gi, '<\\/script');
+
+    // 4. Write 100% self-contained index.html and docs/index.html
+    const html = `<!doctype html>
 <html lang="ar" dir="rtl">
   <head>
     <meta charset="UTF-8" />
@@ -64,20 +88,29 @@ const html = `<!doctype html>
     />
     <style>${cssContent}</style>
   </head>
-  <body class="bg-[#F8FAFC] text-[#0F172A] antialiased selection:bg-sky-100 selection:text-slate-900">
+  <body class="bg-[#F8FAFC] dark:bg-[#070D19] text-[#0F172A] dark:text-slate-50 antialiased selection:bg-sky-100 selection:text-slate-900">
     <div id="root">${preRenderedMarkup}</div>
     <script>${jsContent}</script>
   </body>
 </html>
 `;
 
-fs.writeFileSync(path.join(rootDir, 'index.html'), html, 'utf8');
+    fs.writeFileSync(path.join(rootDir, 'index.html'), html, 'utf8');
 
-const docsDir = path.join(rootDir, 'docs');
-fs.mkdirSync(docsDir, { recursive: true });
-fs.writeFileSync(path.join(docsDir, 'index.html'), html, 'utf8');
-fs.writeFileSync(path.join(docsDir, '.nojekyll'), '', 'utf8');
+    const docsDir = path.join(rootDir, 'docs');
+    fs.mkdirSync(docsDir, { recursive: true });
+    fs.writeFileSync(path.join(docsDir, 'index.html'), html, 'utf8');
+    fs.writeFileSync(path.join(docsDir, '.nojekyll'), '', 'utf8');
 
-console.log(
-  `Generated pre-rendered standalone index.html (${Math.round(html.length / 1024)} KB, SSR markup: ${Math.round(preRenderedMarkup.length / 1024)} KB)`
-);
+    console.log(
+      `Built self-contained index.html (${Math.round(html.length / 1024)} KB | CSS: ${Math.round(cssContent.length / 1024)} KB | SSR: ${Math.round(preRenderedMarkup.length / 1024)} KB)`
+    );
+  } finally {
+    fs.rmSync(tmpOutDir, { recursive: true, force: true });
+  }
+}
+
+run().catch((err) => {
+  console.error(err);
+  process.exit(1);
+});
