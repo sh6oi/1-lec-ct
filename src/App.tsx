@@ -17,12 +17,19 @@ import {
   X,
   Bookmark,
   Type,
+  BookOpen,
+  ArrowRight,
 } from 'lucide-react';
 import {
   ChoiceLetter,
+  DESIGNER_INSTAGRAM_HANDLE,
+  DESIGNER_INSTAGRAM_URL,
   ExamSourceId,
   EXTRACTED_QUESTIONS,
+  FOOTER_CREDITS,
   LECTURE_METADATA,
+  LECTURES_CATALOG,
+  MAIN_HEADING_AR,
 } from './data/ctLectureData';
 import { LandscapeSlideCard, TextScale } from './components/LandscapeSlideCard';
 import { LectureMappingView } from './components/LectureMappingView';
@@ -38,6 +45,7 @@ const STORAGE_BOOKMARKS = 'ct_lec7_bookmarks_v1';
 const STORAGE_THEME = 'ct_lec7_theme_v1';
 
 export default function App() {
+  const [selectedLectureId, setSelectedLectureId] = useState<string | null>(null);
   const [activeSection, setActiveSection] = useState<ActiveSection>('studio');
   const [filterMode, setFilterMode] = useState<FilterMode>('all');
   const [studyMode, setStudyMode] = useState<StudyMode>('solution');
@@ -158,6 +166,11 @@ export default function App() {
     if (presenterOpen) return;
     const handleKeyDown = (e: KeyboardEvent) => {
       if (e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement) return;
+      if (e.key.toLowerCase() === 'd') {
+        setIsDark((prev) => !prev);
+        return;
+      }
+      if (!selectedLectureId) return;
       if (e.key === 'ArrowLeft' && activeSection === 'studio') {
         setCurrentIndex((prev) => Math.min(prev + 1, Math.max(filteredQuestions.length - 1, 0)));
       } else if (e.key === 'ArrowRight' && activeSection === 'studio') {
@@ -165,13 +178,24 @@ export default function App() {
       } else if (e.key.toLowerCase() === 'f' && filteredQuestions.length > 0) {
         e.preventDefault();
         setPresenterOpen(true);
-      } else if (e.key.toLowerCase() === 'd') {
-        setIsDark((prev) => !prev);
       }
     };
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [activeSection, filteredQuestions.length, presenterOpen]);
+  }, [activeSection, filteredQuestions.length, presenterOpen, selectedLectureId]);
+
+  const handleOpenLecture = (lectureId: string) => {
+    setSelectedLectureId(lectureId);
+    setActiveSection('studio');
+    setCurrentIndex(0);
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  };
+
+  const handleBackToLectures = () => {
+    setSelectedLectureId(null);
+    setPresenterOpen(false);
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  };
 
   const activeQuestion = filteredQuestions[currentIndex] ?? filteredQuestions[0];
 
@@ -258,84 +282,110 @@ export default function App() {
           {/* Zone 1: Single-line Brand Wordmark */}
           <button
             type="button"
-            onClick={() => setActiveSection('studio')}
+            onClick={handleBackToLectures}
             className="text-base sm:text-lg font-bold tracking-tight text-slate-950 dark:text-white whitespace-nowrap shrink-0 cursor-pointer"
           >
             أطلس التصوير المقطعي
           </button>
 
-          {/* Zone 2: 4 Clean Single-Line Nav Links */}
+          {/* Zone 2: Clean Single-Line Nav Links */}
           <nav className="hidden md:flex items-center gap-7 text-sm font-medium text-slate-600 dark:text-slate-300">
             <button
               type="button"
-              onClick={() => setActiveSection('studio')}
+              onClick={handleBackToLectures}
               className={`py-1 border-b-2 transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
-                activeSection === 'studio'
+                selectedLectureId === null
                   ? 'border-[#0284C7] dark:border-sky-400 text-slate-950 dark:text-white font-semibold'
                   : 'border-transparent hover:text-slate-950 dark:hover:text-white'
               }`}
             >
-              شرائح العرض
+              المحاضرات
             </button>
-            <button
-              type="button"
-              onClick={() => setActiveSection('all-pages')}
-              className={`py-1 border-b-2 transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
-                activeSection === 'all-pages'
-                  ? 'border-[#0284C7] dark:border-sky-400 text-slate-950 dark:text-white font-semibold'
-                  : 'border-transparent hover:text-slate-950 dark:hover:text-white'
-              }`}
-            >
-              كافة الصفحات
-            </button>
-            <button
-              type="button"
-              onClick={() => setActiveSection('mapping')}
-              className={`py-1 border-b-2 transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
-                activeSection === 'mapping'
-                  ? 'border-[#0284C7] dark:border-sky-400 text-slate-950 dark:text-white font-semibold'
-                  : 'border-transparent hover:text-slate-950 dark:hover:text-white'
-              }`}
-            >
-              المحاضرة والمحاكاة
-            </button>
-            <button
-              type="button"
-              onClick={() => setActiveSection('sources')}
-              className={`py-1 border-b-2 transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
-                activeSection === 'sources'
-                  ? 'border-[#0284C7] dark:border-sky-400 text-slate-950 dark:text-white font-semibold'
-                  : 'border-transparent hover:text-slate-950 dark:hover:text-white'
-              }`}
-            >
-              ملخص المصادر
-            </button>
+            {selectedLectureId !== null && (
+              <>
+                <button
+                  type="button"
+                  onClick={() => setActiveSection('studio')}
+                  className={`py-1 border-b-2 transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+                    activeSection === 'studio'
+                      ? 'border-[#0284C7] dark:border-sky-400 text-slate-950 dark:text-white font-semibold'
+                      : 'border-transparent hover:text-slate-950 dark:hover:text-white'
+                  }`}
+                >
+                  شرائح العرض
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setActiveSection('all-pages')}
+                  className={`py-1 border-b-2 transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+                    activeSection === 'all-pages'
+                      ? 'border-[#0284C7] dark:border-sky-400 text-slate-950 dark:text-white font-semibold'
+                      : 'border-transparent hover:text-slate-950 dark:hover:text-white'
+                  }`}
+                >
+                  كافة الصفحات
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setActiveSection('mapping')}
+                  className={`py-1 border-b-2 transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+                    activeSection === 'mapping'
+                      ? 'border-[#0284C7] dark:border-sky-400 text-slate-950 dark:text-white font-semibold'
+                      : 'border-transparent hover:text-slate-950 dark:hover:text-white'
+                  }`}
+                >
+                  المحاضرة والمحاكاة
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setActiveSection('sources')}
+                  className={`py-1 border-b-2 transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+                    activeSection === 'sources'
+                      ? 'border-[#0284C7] dark:border-sky-400 text-slate-950 dark:text-white font-semibold'
+                      : 'border-transparent hover:text-slate-950 dark:hover:text-white'
+                  }`}
+                >
+                  ملخص المصادر
+                </button>
+              </>
+            )}
           </nav>
 
           {/* Zone 3: 1 Primary CTA Button */}
           <div className="shrink-0">
-            <button
-              type="button"
-              onClick={handleDownloadPdf}
-              disabled={isExportingPdf || filteredQuestions.length === 0}
-              className="inline-flex items-center gap-2 px-4 py-2 rounded-lg bg-[#0284C7] text-white text-xs sm:text-sm font-semibold hover:bg-[#0369A1] disabled:opacity-50 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
-            >
-              {isExportingPdf ? (
-                <>
-                  <Loader2 className="w-4 h-4 animate-spin" />
-                  <span>
-                    {pdfProgress
-                      ? `جاري التجهيز (${pdfProgress.current}/${pdfProgress.total})`
-                      : 'جاري التجهيز...'}
-                  </span>
-                </>
-              ) : (
-                <>
-                  <Download className="w-4 h-4" />
-                  <span>تحميل PDF بالعرض</span>
-                </>
-              )}
-            </button>
+            {selectedLectureId === null ? (
+              <button
+                type="button"
+                onClick={() => handleOpenLecture('lec-7')}
+                className="inline-flex items-center gap-2 px-4 py-2 rounded-lg bg-[#0284C7] text-white text-xs sm:text-sm font-semibold hover:bg-[#0369A1] transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+              >
+                <BookOpen className="w-4 h-4" />
+                <span>المحاضرة السابعة</span>
+              </button>
+            ) : (
+              <button
+                type="button"
+                onClick={handleDownloadPdf}
+                disabled={isExportingPdf || filteredQuestions.length === 0}
+                className="inline-flex items-center gap-2 px-4 py-2 rounded-lg bg-[#0284C7] text-white text-xs sm:text-sm font-semibold hover:bg-[#0369A1] disabled:opacity-50 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+              >
+                {isExportingPdf ? (
+                  <>
+                    <Loader2 className="w-4 h-4 animate-spin" />
+                    <span>
+                      {pdfProgress
+                        ? `جاري التجهيز (${pdfProgress.current}/${pdfProgress.total})`
+                        : 'جاري التجهيز...'}
+                    </span>
+                  </>
+                ) : (
+                  <>
+                    <Download className="w-4 h-4" />
+                    <span>تحميل PDF بالعرض</span>
+                  </>
+                )}
+              </button>
+            )}
           </div>
         </div>
       </header>
@@ -343,27 +393,39 @@ export default function App() {
       {/* Mobile Navigation Strip */}
       <div className="no-print md:hidden bg-white dark:bg-[#0B1324] border-b border-slate-200 dark:border-slate-800 px-4 py-2 overflow-x-auto">
         <div className="flex items-center gap-5 text-xs font-medium text-slate-600 dark:text-slate-300">
-          {(
-            [
-              ['studio', 'شرائح العرض'],
-              ['all-pages', 'كافة الصفحات'],
-              ['mapping', 'المحاضرة والمحاكاة'],
-              ['sources', 'المصادر'],
-            ] as const
-          ).map(([id, label]) => (
-            <button
-              key={id}
-              type="button"
-              onClick={() => setActiveSection(id)}
-              className={`pb-1 border-b-2 whitespace-nowrap shrink-0 ${
-                activeSection === id
-                  ? 'border-[#0284C7] dark:border-sky-400 text-slate-950 dark:text-white font-semibold'
-                  : 'border-transparent'
-              }`}
-            >
-              {label}
-            </button>
-          ))}
+          <button
+            type="button"
+            onClick={handleBackToLectures}
+            className={`pb-1 border-b-2 whitespace-nowrap shrink-0 ${
+              selectedLectureId === null
+                ? 'border-[#0284C7] dark:border-sky-400 text-slate-950 dark:text-white font-semibold'
+                : 'border-transparent'
+            }`}
+          >
+            المحاضرات
+          </button>
+          {selectedLectureId !== null &&
+            (
+              [
+                ['studio', 'شرائح العرض'],
+                ['all-pages', 'كافة الصفحات'],
+                ['mapping', 'المحاضرة والمحاكاة'],
+                ['sources', 'المصادر'],
+              ] as const
+            ).map(([id, label]) => (
+              <button
+                key={id}
+                type="button"
+                onClick={() => setActiveSection(id)}
+                className={`pb-1 border-b-2 whitespace-nowrap shrink-0 ${
+                  activeSection === id
+                    ? 'border-[#0284C7] dark:border-sky-400 text-slate-950 dark:text-white font-semibold'
+                    : 'border-transparent'
+                }`}
+              >
+                {label}
+              </button>
+            ))}
         </div>
       </div>
 
@@ -374,6 +436,18 @@ export default function App() {
         {/* Academic Hero & Data-Show Launch Strip */}
         <section className="bg-white dark:bg-[#0F172A] rounded-2xl border border-slate-200 dark:border-slate-800 px-5 py-5 sm:px-7 sm:py-6 flex flex-col lg:flex-row lg:items-center justify-between gap-6">
           <div className="space-y-2.5 max-w-3xl">
+            {selectedLectureId !== null && (
+              <div>
+                <button
+                  type="button"
+                  onClick={handleBackToLectures}
+                  className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#0284C7] dark:text-sky-400 hover:underline cursor-pointer"
+                >
+                  <ArrowRight className="w-3.5 h-3.5" />
+                  <span>العودة إلى قائمة المحاضرات</span>
+                </button>
+              </div>
+            )}
             <div className="flex flex-wrap items-center gap-2 text-xs text-slate-500 dark:text-slate-400">
               <span>{LECTURE_METADATA.universityAr}</span>
               <span aria-hidden="true">·</span>
@@ -382,35 +456,45 @@ export default function App() {
               <span>{LECTURE_METADATA.lecturerAr}</span>
             </div>
             <h1 className="text-xl sm:text-2xl lg:text-[28px] font-bold text-slate-950 dark:text-white leading-snug text-balance">
-              أسئلة التصوير المقطعي المحوسب — المحاضرة السابعة (CT-Scan Lec. 7)
+              {MAIN_HEADING_AR}
             </h1>
-            <p className="text-sm text-slate-600 dark:text-slate-300 leading-relaxed">
-              منصة عرض وتدريس متكاملة للقاعة والداتا شو تضم{' '}
-              <span className="font-mono-num font-bold text-[#0284C7] dark:text-sky-400">
-                {EXTRACTED_QUESTIONS.length}
-              </span>{' '}
-              سؤالاً مستخرجاً من الامتحانات الثلاثة (منها{' '}
-              <span className="font-mono-num font-bold text-emerald-700 dark:text-emerald-400">
-                {directTotal}
-              </span>{' '}
-              مطابقة نصية مباشرة)، مع الكشف التدريجي، مؤقت القاعة، المحاكاة التفاعلية، وتصدير PDF بالعرض.
-            </p>
+            {selectedLectureId === null ? (
+              <p className="text-sm text-slate-600 dark:text-slate-300 leading-relaxed">
+                منصة موحّدة لتجميع الأسئلة الوزارية لمادة تقنيات أجهزة التصوير المقطعي المحوسب مع
+                الإجابات الصحيحة والنصوص المرجعية. اختر المحاضرة من القائمة أدناه لاستعراض الأسئلة.
+              </p>
+            ) : (
+              <p className="text-sm text-slate-600 dark:text-slate-300 leading-relaxed">
+                منصة عرض وتدريس متكاملة للقاعة والداتا شو تضم{' '}
+                <span className="font-mono-num font-bold text-[#0284C7] dark:text-sky-400">
+                  {EXTRACTED_QUESTIONS.length}
+                </span>{' '}
+                سؤالاً مستخرجاً من الامتحانات الثلاثة (منها{' '}
+                <span className="font-mono-num font-bold text-emerald-700 dark:text-emerald-400">
+                  {directTotal}
+                </span>{' '}
+                مطابقة نصية مباشرة)، مع الكشف التدريجي، مؤقت القاعة، المحاكاة التفاعلية، وتصدير PDF
+                بالعرض.
+              </p>
+            )}
           </div>
 
           {/* Data-Show & Workspace Controls */}
           <div className="flex flex-wrap items-center gap-2.5 shrink-0">
-            <button
-              type="button"
-              onClick={() => {
-                if (filteredQuestions.length > 0) setPresenterOpen(true);
-              }}
-              disabled={filteredQuestions.length === 0}
-              className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-slate-950 dark:bg-sky-400 text-white dark:text-slate-950 text-xs sm:text-sm font-bold hover:bg-slate-800 dark:hover:bg-sky-300 disabled:opacity-40 transition-colors whitespace-nowrap cursor-pointer"
-              title="بدء عرض ملء الشاشة للداتا شو (اختصار F)"
-            >
-              <Presentation className="w-4 h-4" />
-              <span>عرض على الداتا شو</span>
-            </button>
+            {selectedLectureId !== null && (
+              <button
+                type="button"
+                onClick={() => {
+                  if (filteredQuestions.length > 0) setPresenterOpen(true);
+                }}
+                disabled={filteredQuestions.length === 0}
+                className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-slate-950 dark:bg-sky-400 text-white dark:text-slate-950 text-xs sm:text-sm font-bold hover:bg-slate-800 dark:hover:bg-sky-300 disabled:opacity-40 transition-colors whitespace-nowrap cursor-pointer"
+                title="بدء عرض ملء الشاشة للداتا شو (اختصار F)"
+              >
+                <Presentation className="w-4 h-4" />
+                <span>عرض على الداتا شو</span>
+              </button>
+            )}
 
             <button
               type="button"
@@ -431,29 +515,95 @@ export default function App() {
               )}
             </button>
 
-            <button
-              type="button"
-              onClick={cycleTextScale}
-              className="inline-flex items-center gap-1.5 px-3.5 py-2.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800/80 text-xs font-semibold text-slate-800 dark:text-slate-100 hover:bg-slate-50 dark:hover:bg-slate-700 transition-colors whitespace-nowrap cursor-pointer"
-              title="تغيير حجم خط العرض للداتا شو"
-            >
-              <Type className="w-4 h-4 text-[#0284C7] dark:text-sky-400" />
-              <span>{textScale === 'normal' ? 'حجم عادي' : textScale === 'large' ? 'خط كبير' : 'خط عملاق'}</span>
-            </button>
+            {selectedLectureId !== null && (
+              <>
+                <button
+                  type="button"
+                  onClick={cycleTextScale}
+                  className="inline-flex items-center gap-1.5 px-3.5 py-2.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800/80 text-xs font-semibold text-slate-800 dark:text-slate-100 hover:bg-slate-50 dark:hover:bg-slate-700 transition-colors whitespace-nowrap cursor-pointer"
+                  title="تغيير حجم خط العرض للداتا شو"
+                >
+                  <Type className="w-4 h-4 text-[#0284C7] dark:text-sky-400" />
+                  <span>
+                    {textScale === 'normal'
+                      ? 'حجم عادي'
+                      : textScale === 'large'
+                        ? 'خط كبير'
+                        : 'خط عملاق'}
+                  </span>
+                </button>
 
-            <button
-              type="button"
-              onClick={handlePrintLandscape}
-              className="inline-flex items-center gap-1.5 px-3.5 py-2.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800/80 text-xs font-semibold text-slate-800 dark:text-slate-100 hover:bg-slate-50 dark:hover:bg-slate-700 transition-colors whitespace-nowrap cursor-pointer"
-            >
-              <Printer className="w-4 h-4 text-slate-600 dark:text-slate-300" />
-              <span>طباعة PDF</span>
-            </button>
+                <button
+                  type="button"
+                  onClick={handlePrintLandscape}
+                  className="inline-flex items-center gap-1.5 px-3.5 py-2.5 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800/80 text-xs font-semibold text-slate-800 dark:text-slate-100 hover:bg-slate-50 dark:hover:bg-slate-700 transition-colors whitespace-nowrap cursor-pointer"
+                >
+                  <Printer className="w-4 h-4 text-slate-600 dark:text-slate-300" />
+                  <span>طباعة PDF</span>
+                </button>
+              </>
+            )}
           </div>
         </section>
 
+        {/* ===================================================================
+            LECTURES HUB VIEW (Default view before selecting a lecture)
+        =================================================================== */}
+        {selectedLectureId === null && (
+          <section className="space-y-5">
+            <div className="flex flex-wrap items-baseline justify-between gap-2 border-b border-slate-200 dark:border-slate-800 pb-3">
+              <h2 className="text-lg sm:text-xl font-bold text-slate-950 dark:text-white">
+                المحاضرات المتاحة
+              </h2>
+              <span className="text-xs text-slate-500 dark:text-slate-400">
+                اختر المحاضرة لعرض الأسئلة الوزارية الخاصة بها
+              </span>
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-5">
+              {LECTURES_CATALOG.map((lecture) => (
+                <button
+                  key={lecture.id}
+                  type="button"
+                  onClick={() => handleOpenLecture(lecture.id)}
+                  className="group text-right bg-white dark:bg-[#0F172A] rounded-2xl border border-slate-200 dark:border-slate-800 hover:border-[#0284C7] dark:hover:border-sky-400 p-6 flex flex-col justify-between gap-6 transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0284C7]"
+                >
+                  <div className="space-y-3">
+                    <div className="flex items-center justify-between gap-3 text-xs text-slate-500 dark:text-slate-400">
+                      <span className="font-mono-num" dir="ltr">
+                        {lecture.codeEn}
+                      </span>
+                      <span className="font-mono-num font-semibold text-[#0284C7] dark:text-sky-400">
+                        {lecture.questionCount} سؤالاً
+                      </span>
+                    </div>
+
+                    <div className="flex items-center gap-3">
+                      <div className="w-10 h-10 rounded-xl bg-sky-50 dark:bg-sky-950/60 border border-sky-200 dark:border-sky-800 flex items-center justify-center shrink-0">
+                        <BookOpen className="w-5 h-5 text-[#0284C7] dark:text-sky-400" />
+                      </div>
+                      <h3 className="text-xl sm:text-2xl font-bold text-slate-950 dark:text-white group-hover:text-[#0284C7] dark:group-hover:text-sky-400 transition-colors">
+                        {lecture.titleAr}
+                      </h3>
+                    </div>
+
+                    <p className="text-sm text-slate-600 dark:text-slate-300 leading-relaxed">
+                      {lecture.descriptionAr}
+                    </p>
+                  </div>
+
+                  <div className="pt-4 border-t border-slate-100 dark:border-slate-800 flex items-center justify-between text-xs sm:text-sm font-semibold text-[#0284C7] dark:text-sky-400">
+                    <span>عرض الـ {lecture.questionCount} سؤالاً</span>
+                    <ChevronLeft className="w-4 h-4 transition-transform group-hover:-translate-x-1" />
+                  </div>
+                </button>
+              ))}
+            </div>
+          </section>
+        )}
+
         {/* Export Feedback Notification */}
-        {exportStatusMsg && (
+        {selectedLectureId !== null && exportStatusMsg && (
           <div className="rounded-xl bg-emerald-50 dark:bg-emerald-950/50 border border-emerald-200 dark:border-emerald-800 px-4 py-3 flex items-center justify-between gap-4 text-xs sm:text-sm text-emerald-900 dark:text-emerald-200">
             <div className="flex items-center gap-2 font-medium">
               <CheckCircle2 className="w-4 h-4 text-emerald-700 dark:text-emerald-400 shrink-0" />
@@ -470,7 +620,7 @@ export default function App() {
         )}
 
         {/* Workspace Controls Bar: Search + Filters + Study Mode */}
-        {(activeSection === 'studio' || activeSection === 'all-pages') && (
+        {selectedLectureId !== null && (activeSection === 'studio' || activeSection === 'all-pages') && (
           <section className="space-y-3">
             <div className="flex flex-col xl:flex-row xl:items-center justify-between gap-3">
               {/* Filter Segmented Bar */}
@@ -618,7 +768,8 @@ export default function App() {
         )}
 
         {/* Empty State for Search / Bookmarks */}
-        {(activeSection === 'studio' || activeSection === 'all-pages') &&
+        {selectedLectureId !== null &&
+          (activeSection === 'studio' || activeSection === 'all-pages') &&
           filteredQuestions.length === 0 && (
             <section className="bg-white dark:bg-[#0F172A] rounded-2xl border border-slate-200 dark:border-slate-800 p-10 text-center space-y-3">
               <div className="text-base font-bold text-slate-900 dark:text-white">
@@ -647,7 +798,7 @@ export default function App() {
         {/* ===================================================================
             VIEW 1: LANDSCAPE PDF SLIDE STUDIO (Interactive Single-Page Preview)
         =================================================================== */}
-        {activeSection === 'studio' && activeQuestion && (
+        {selectedLectureId !== null && activeSection === 'studio' && activeQuestion && (
           <section className="grid grid-cols-1 xl:grid-cols-12 gap-6 items-start">
             {/* Main Landscape Slide Canvas (9 cols) */}
             <div className="xl:col-span-9 space-y-4">
@@ -779,7 +930,7 @@ export default function App() {
         {/* ===================================================================
             VIEW 2: ALL LANDSCAPE PDF PAGES (Vertical Document Sheet Preview)
         =================================================================== */}
-        {activeSection === 'all-pages' && filteredQuestions.length > 0 && (
+        {selectedLectureId !== null && activeSection === 'all-pages' && filteredQuestions.length > 0 && (
           <section className="space-y-6">
             <div className="flex flex-wrap items-center justify-between gap-4 border-b border-slate-200 dark:border-slate-800 pb-4">
               <div>
@@ -825,7 +976,7 @@ export default function App() {
                     {LECTURE_METADATA.universityAr} · {LECTURE_METADATA.collegeAr}
                   </div>
                   <h3 className="text-2xl sm:text-3xl font-bold text-slate-950 dark:text-white leading-tight">
-                    بنك أسئلة التصوير المقطعي المحوسب المرتبطة بالمحاضرة السابعة
+                    {MAIN_HEADING_AR}
                   </h3>
                   <p className="text-sm text-slate-600 dark:text-slate-300 leading-relaxed">
                     مجموعة منقّحة وموثّقة من ملفات الامتحانات الثلاثة ({filterLabelAr})، مصممة بصفحات
@@ -888,7 +1039,7 @@ export default function App() {
         {/* ===================================================================
             VIEW 3: LECTURE MAPPING + INTERACTIVE CT VISUAL SIMULATOR
         =================================================================== */}
-        {activeSection === 'mapping' && (
+        {selectedLectureId !== null && activeSection === 'mapping' && (
           <LectureMappingView
             questions={EXTRACTED_QUESTIONS}
             onJumpToQuestion={handleJumpToQuestion}
@@ -898,7 +1049,7 @@ export default function App() {
         {/* ===================================================================
             VIEW 4: AUDIT SUMMARY OF THE 4 ATTACHED FILES
         =================================================================== */}
-        {activeSection === 'sources' && (
+        {selectedLectureId !== null && activeSection === 'sources' && (
           <section className="space-y-6">
             <div className="border-b border-slate-200 dark:border-slate-800 pb-4">
               <h2 className="text-xl sm:text-2xl font-bold text-slate-900 dark:text-white">
@@ -1035,22 +1186,62 @@ export default function App() {
         )}
       </main>
 
-      {/* Quiet Academic Footer */}
+      {/* Academic Footer & Credits */}
       <footer className="no-print border-t border-slate-200 dark:border-slate-800 bg-white dark:bg-[#0B1324] mt-12">
-        <div className="max-w-[1400px] mx-auto px-4 sm:px-6 lg:px-8 py-5 flex flex-col sm:flex-row items-center justify-between gap-3 text-xs text-slate-500 dark:text-slate-400">
-          <span>
-            {LECTURE_METADATA.universityAr} · {LECTURE_METADATA.courseAr} · {LECTURE_METADATA.lecturerAr}
-          </span>
-          <span className="font-mono-num" dir="ltr">
-            {EXTRACTED_QUESTIONS.length} Questions · Data Show &amp; A4 Landscape PDF Ready
-          </span>
+        <div className="max-w-[1400px] mx-auto px-4 sm:px-6 lg:px-8 py-8 space-y-6">
+          <div className="flex flex-col sm:flex-row items-center sm:items-start justify-between gap-6">
+            <div className="text-center sm:text-right space-y-1.5">
+              <div className="text-sm font-bold text-slate-900 dark:text-white">
+                {LECTURE_METADATA.universityAr}
+              </div>
+              <div className="text-xs text-slate-500 dark:text-slate-400">
+                {LECTURE_METADATA.collegeAr}
+              </div>
+            </div>
+
+            <div
+              dir="ltr"
+              className="text-center sm:text-left font-latin text-sm font-semibold text-slate-800 dark:text-slate-100 space-y-1 leading-relaxed"
+            >
+              {FOOTER_CREDITS.map((name) => (
+                <div key={name}>{name}</div>
+              ))}
+            </div>
+          </div>
+
+          <div className="pt-5 border-t border-slate-200/80 dark:border-slate-800 flex flex-wrap items-center justify-center gap-2 text-xs sm:text-sm text-slate-600 dark:text-slate-300">
+            <span>تم تصميم هذا الموقع من قبل</span>
+            <a
+              href={DESIGNER_INSTAGRAM_URL}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="inline-flex items-center gap-1.5 font-semibold text-[#0284C7] dark:text-sky-400 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0284C7] rounded"
+            >
+              <svg
+                xmlns="http://www.w3.org/2000/svg"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="2"
+                strokeLinecap="round"
+                strokeLinejoin="round"
+                className="w-4 h-4 shrink-0"
+                aria-hidden="true"
+              >
+                <rect width="20" height="20" x="2" y="2" rx="5" ry="5" />
+                <path d="M16 11.37A4 4 0 1 1 12.63 8 4 4 0 0 1 16 11.37z" />
+                <line x1="17.5" x2="17.51" y1="6.5" y2="6.5" />
+              </svg>
+              <span dir="ltr">{DESIGNER_INSTAGRAM_HANDLE}</span>
+            </a>
+          </div>
         </div>
       </footer>
 
       {/* =====================================================================
           FULLSCREEN DATA-SHOW PRESENTER OVERLAY
       ===================================================================== */}
-      {presenterOpen && filteredQuestions.length > 0 && (
+      {selectedLectureId !== null && presenterOpen && filteredQuestions.length > 0 && (
         <DataShowPresenter
           questions={filteredQuestions}
           currentIndex={currentIndex}
@@ -1091,7 +1282,7 @@ export default function App() {
                 {LECTURE_METADATA.universityAr} · {LECTURE_METADATA.collegeAr}
               </div>
               <h1 className="text-4xl font-bold text-slate-950 leading-tight">
-                بنك أسئلة التصوير المقطعي المحوسب — المحاضرة السابعة
+                {MAIN_HEADING_AR}
               </h1>
               <p className="text-base text-slate-600 leading-relaxed">
                 تجميع منسّق لأسئلة الامتحانات الثلاثة ({filterLabelAr}) مع الاختيارات، توضيح الإجابة

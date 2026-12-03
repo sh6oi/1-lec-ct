@@ -74,6 +74,38 @@ export const LECTURE_METADATA = {
   ],
 };
 
+export const MAIN_HEADING_AR =
+  'الاسئلة الوزارية الخاصة بمادة تقنيات أجهزة التصوير المقطعي المحوسب بالمحاضرة 7';
+
+export const FOOTER_CREDITS: readonly string[] = [
+  'Dr.AwsamA.Marza',
+  'B.sc . Mojtaba kareem',
+  'B.sc haneen maytham',
+];
+
+export const DESIGNER_INSTAGRAM_URL =
+  'https://www.instagram.com/mojtabakr1.sc?jplx=ZjBkdGpraHR0M3cx';
+export const DESIGNER_INSTAGRAM_HANDLE = '@mojtabakr1.sc';
+
+export interface LectureCatalogItem {
+  id: string;
+  titleAr: string;
+  codeEn: string;
+  descriptionAr: string;
+  questionCount: number;
+}
+
+export const LECTURES_CATALOG: LectureCatalogItem[] = [
+  {
+    id: 'lec-7',
+    titleAr: 'المحاضرة السابعة',
+    codeEn: 'CT-Scan · Lec. 7',
+    descriptionAr:
+      'الأسئلة الوزارية المستخرجة من امتحانات الأعوام السابقة المرتبطة بالمحاضرة السابعة مع الإجابات الصحيحة والنصوص المرجعية.',
+    questionCount: 21,
+  },
+];
+
 export const LECTURE_SLIDES: LectureSlideSummary[] = [
   {
     slideNumber: 3,
