@@ -31,6 +31,9 @@ interface DataShowPresenterProps {
   onChangeTextScale: (scale: TextScale) => void;
   bookmarks: number[];
   onToggleBookmark: (id: number) => void;
+  lectureShortCode?: string;
+  lectureSourceFile?: string;
+  lectureTitleAr?: string;
 }
 
 export function DataShowPresenter({
@@ -44,6 +47,9 @@ export function DataShowPresenter({
   onChangeTextScale,
   bookmarks,
   onToggleBookmark,
+  lectureShortCode,
+  lectureSourceFile,
+  lectureTitleAr,
 }: DataShowPresenterProps) {
   // Progressive reveal: 0 = Question & Choices only, 1 = Reveal Correct Answer, 2 = Reveal Lecture Proof too
   const [revealStage, setRevealStage] = useState<0 | 1 | 2>(0);
@@ -332,6 +338,9 @@ export function DataShowPresenter({
             isBookmarked={bookmarks.includes(activeQuestion.id)}
             onToggleBookmark={() => onToggleBookmark(activeQuestion.id)}
             projectorMode
+            lectureShortCode={lectureShortCode}
+            lectureSourceFile={lectureSourceFile}
+            lectureTitleAr={lectureTitleAr}
           />
         </div>
       </div>

@@ -1,6 +1,12 @@
 import { useState } from 'react';
 import { Check, X, BookOpen, CheckCircle2, Eye, Bookmark, Copy } from 'lucide-react';
-import { ChoiceLetter, ExtractedQuestion, LECTURE_METADATA } from '../data/ctLectureData';
+import {
+  ChoiceLetter,
+  DESIGNER_INSTAGRAM_HANDLE,
+  DESIGNER_INSTAGRAM_URL,
+  ExtractedQuestion,
+  FOOTER_CREDITS,
+} from '../data/ctLectureData';
 import { CtSchematicMotif } from './CtSchematicMotif';
 
 export type TextScale = 'normal' | 'large' | 'xl';
@@ -19,6 +25,9 @@ interface LandscapeSlideCardProps {
   onToggleBookmark?: () => void;
   projectorMode?: boolean;
   printMode?: boolean;
+  lectureShortCode?: string;
+  lectureSourceFile?: string;
+  lectureTitleAr?: string;
 }
 
 function renderHighlightedText(text: string, highlightPhrase: string) {
@@ -55,6 +64,9 @@ export function LandscapeSlideCard({
   onToggleBookmark,
   projectorMode = false,
   printMode = false,
+  lectureShortCode = 'CT-SCAN LEC. 7',
+  lectureSourceFile = 'lec_7._CT-Scan.pdf',
+  lectureTitleAr = 'المحاضرة السابعة',
 }: LandscapeSlideCardProps) {
   const [copied, setCopied] = useState(false);
 
@@ -181,7 +193,7 @@ export function LandscapeSlideCard({
 
           <div className="hidden md:block text-right">
             <div className="text-[11px] font-mono-num font-semibold text-sky-300 tracking-wide">
-              CT-SCAN LEC. 7 · {question.examLabelEn.toUpperCase()}
+              {lectureShortCode} · {question.examLabelEn.toUpperCase()}
             </div>
             <div className="text-xs font-latin text-slate-300">{question.topicEn}</div>
           </div>
@@ -378,7 +390,7 @@ export function LandscapeSlideCard({
                       className="pt-2.5 border-t border-slate-100 dark:border-slate-800 flex items-center justify-between text-[11px] text-slate-500 dark:text-slate-400"
                       dir="ltr"
                     >
-                      <span className="font-mono-num">Source: lec_7._CT-Scan.pdf</span>
+                      <span className="font-mono-num">Source: {lectureSourceFile}</span>
                       <span className="font-mono-num">{question.lectureSlideRef}</span>
                     </div>
                   </div>
@@ -396,7 +408,7 @@ export function LandscapeSlideCard({
                       الخطوة التالية: النص الحرفي من المحاضرة
                     </div>
                     <p className="text-xs text-slate-600 dark:text-slate-400">
-                      اضغط Space أو الزر أدناه لعرض النص المرجعي ورقم الشريحة من المحاضرة السابعة.
+                      اضغط Space أو الزر أدناه لعرض النص المرجعي ورقم الشريحة من {lectureTitleAr}.
                     </p>
                   </div>
                   {onRevealAnswer && (
@@ -423,7 +435,7 @@ export function LandscapeSlideCard({
                 <p className="text-xs sm:text-sm text-slate-600 dark:text-slate-300 leading-relaxed">
                   {projectorMode
                     ? 'اطلب من الطلبة اختيار الإجابة الصحيحة أولاً، ثم اضغط مسافة (Space) لكشف الإجابة والنص الحرفي من المحاضرة.'
-                    : 'اختر إحدى الإجابات من القائمة المقابلة لتظهر لك الإجابة الصحيحة مع النص الحرفي من داخل المحاضرة السابعة.'}
+                    : `اختر إحدى الإجابات من القائمة المقابلة لتظهر لك الإجابة الصحيحة مع النص الحرفي من داخل ${lectureTitleAr}.`}
                 </p>
               </div>
               {onRevealAnswer && (
@@ -442,13 +454,28 @@ export function LandscapeSlideCard({
       </div>
 
       {/* Subtle Footer Strip matching Landscape PDF */}
-      <div className="px-5 py-2.5 bg-white dark:bg-[#060B16] border-t border-slate-200 dark:border-slate-800 flex items-center justify-between gap-4 text-[11px] text-slate-500 dark:text-slate-400 shrink-0">
-        <span className="truncate">
-          {LECTURE_METADATA.universityAr} · {LECTURE_METADATA.lecturerAr} · المحاضرة السابعة (CT-Scan)
+      <div className="px-5 py-2.5 bg-white dark:bg-[#060B16] border-t border-slate-200 dark:border-slate-800 flex flex-wrap items-center justify-between gap-3 text-[11px] text-slate-500 dark:text-slate-400 shrink-0">
+        <span className="truncate font-latin" dir="ltr">
+          {FOOTER_CREDITS.join(' · ')}
         </span>
-        <span className="font-mono-num whitespace-nowrap shrink-0" dir="ltr">
-          A4 Landscape · Page {slideIndex + 2} / {totalSlides + 1}
-        </span>
+        <div className="flex items-center gap-3 whitespace-nowrap shrink-0">
+          <span>
+            تم تصميم هذا الموقع من قبل{' '}
+            <a
+              href={DESIGNER_INSTAGRAM_URL}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="font-semibold text-[#0284C7] dark:text-sky-400 hover:underline"
+              dir="ltr"
+            >
+              {DESIGNER_INSTAGRAM_HANDLE}
+            </a>
+          </span>
+          <span aria-hidden="true">·</span>
+          <span className="font-mono-num" dir="ltr">
+            Page {slideIndex + 2} / {totalSlides + 1}
+          </span>
+        </div>
       </div>
     </article>
   );

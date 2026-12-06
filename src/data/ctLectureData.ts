@@ -1,3 +1,6 @@
+import { LECTURE_8_QUESTIONS, LECTURE_8_SLIDES } from './ctLecture8Data';
+
+export type LectureId = 'lec-7' | 'lec-8';
 export type ExamSourceId = '23-24-1st' | '23-24-2nd' | '24-25-1st';
 export type MatchType = 'direct' | 'related';
 export type ChoiceLetter = 'A' | 'B' | 'C' | 'D' | 'E';
@@ -74,6 +77,9 @@ export const LECTURE_METADATA = {
   ],
 };
 
+export const HUB_HEADING_AR =
+  'الاسئلة الوزارية الخاصة بمادة تقنيات أجهزة التصوير المقطعي المحوسب';
+
 export const MAIN_HEADING_AR =
   'الاسئلة الوزارية الخاصة بمادة تقنيات أجهزة التصوير المقطعي المحوسب بالمحاضرة 7';
 
@@ -88,11 +94,23 @@ export const DESIGNER_INSTAGRAM_URL =
 export const DESIGNER_INSTAGRAM_HANDLE = '@mojtabakr1.sc';
 
 export interface LectureCatalogItem {
-  id: string;
+  id: LectureId;
   titleAr: string;
   codeEn: string;
   descriptionAr: string;
   questionCount: number;
+}
+
+export interface LectureDataset extends LectureCatalogItem {
+  shortCodeEn: string;
+  pdfCoverCodeEn: string;
+  headingAr: string;
+  topicSubtitleAr: string;
+  sourceFileName: string;
+  downloadFilePrefix: string;
+  searchPlaceholderHintAr: string;
+  slides: LectureSlideSummary[];
+  questions: ExtractedQuestion[];
 }
 
 export const LECTURES_CATALOG: LectureCatalogItem[] = [
@@ -101,8 +119,16 @@ export const LECTURES_CATALOG: LectureCatalogItem[] = [
     titleAr: 'المحاضرة السابعة',
     codeEn: 'CT-Scan · Lec. 7',
     descriptionAr:
-      'الأسئلة الوزارية المستخرجة من امتحانات الأعوام السابقة المرتبطة بالمحاضرة السابعة مع الإجابات الصحيحة والنصوص المرجعية.',
+      'الأسئلة الوزارية المستخرجة من امتحانات الأعوام السابقة المرتبطة بالمحاضرة السابعة (مبادئ ومكونات التصوير المقطعي) مع الإجابات الصحيحة والنصوص المرجعية.',
     questionCount: 21,
+  },
+  {
+    id: 'lec-8',
+    titleAr: 'المحاضرة الثامنة',
+    codeEn: 'CT-Scan · Lec. 8',
+    descriptionAr:
+      'الأسئلة الوزارية المستخرجة من امتحانات الأعوام السابقة المرتبطة بالمحاضرة الثامنة (أجيال أجهزة التصوير المقطعي المحوسب 1st–5th / EBCT) مع الإجابات والنصوص المرجعية.',
+    questionCount: LECTURE_8_QUESTIONS.length,
   },
 ];
 
@@ -842,3 +868,42 @@ export const EXTRACTED_QUESTIONS: ExtractedQuestion[] = [
     highlightPhrase: 'large series of two-dimensional X-ray images taken around a single axis of rotation',
   },
 ];
+
+export const LECTURE_DATASETS: Record<LectureId, LectureDataset> = {
+  'lec-7': {
+    id: 'lec-7',
+    titleAr: 'المحاضرة السابعة',
+    codeEn: 'CT-Scan · Lec. 7',
+    shortCodeEn: 'CT-SCAN LEC. 7',
+    pdfCoverCodeEn: 'COMPUTED TOMOGRAPHY · LEC. 7',
+    headingAr:
+      'الاسئلة الوزارية الخاصة بمادة تقنيات أجهزة التصوير المقطعي المحوسب بالمحاضرة 7',
+    topicSubtitleAr: 'مقدمة التصوير المقطعي المحوسب ومكوناته الأساسية',
+    descriptionAr:
+      'الأسئلة الوزارية المستخرجة من امتحانات الأعوام السابقة المرتبطة بالمحاضرة السابعة (مبادئ ومكونات التصوير المقطعي) مع الإجابات الصحيحة والنصوص المرجعية.',
+    sourceFileName: 'lec_7._CT-Scan.pdf',
+    downloadFilePrefix: 'CT_Scan_Lec7_Ministerial_Questions',
+    searchPlaceholderHintAr: 'gantry أو superimposition أو qualitative أو تراكب',
+    questionCount: EXTRACTED_QUESTIONS.length,
+    slides: LECTURE_SLIDES,
+    questions: EXTRACTED_QUESTIONS,
+  },
+  'lec-8': {
+    id: 'lec-8',
+    titleAr: 'المحاضرة الثامنة',
+    codeEn: 'CT-Scan · Lec. 8',
+    shortCodeEn: 'CT-SCAN LEC. 8',
+    pdfCoverCodeEn: 'COMPUTED TOMOGRAPHY · LEC. 8',
+    headingAr:
+      'الاسئلة الوزارية الخاصة بمادة تقنيات أجهزة التصوير المقطعي المحوسب بالمحاضرة 8',
+    topicSubtitleAr: 'أجيال أجهزة التصوير المقطعي المحوسب (Generations of CT Scanners)',
+    descriptionAr:
+      'الأسئلة الوزارية المستخرجة من امتحانات الأعوام السابقة المرتبطة بالمحاضرة الثامنة (أجيال أجهزة التصوير المقطعي المحوسب 1st–5th / EBCT) مع الإجابات والنصوص المرجعية.',
+    sourceFileName: 'lec_8.CT-Scan.pdf',
+    downloadFilePrefix: 'CT_Scan_Lec8_Ministerial_Questions',
+    searchPlaceholderHintAr: 'third-generation أو EBCT أو ring أو fan beam أو stationary',
+    questionCount: LECTURE_8_QUESTIONS.length,
+    slides: LECTURE_8_SLIDES,
+    questions: LECTURE_8_QUESTIONS,
+  },
+};

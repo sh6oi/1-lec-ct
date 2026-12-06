@@ -1,4 +1,12 @@
-import { ExtractedQuestion, LECTURE_METADATA } from '../data/ctLectureData';
+import {
+  DESIGNER_INSTAGRAM_HANDLE,
+  DESIGNER_INSTAGRAM_URL,
+  ExtractedQuestion,
+  FOOTER_CREDITS,
+  LECTURE_DATASETS,
+  LECTURE_METADATA,
+  LectureDataset,
+} from '../data/ctLectureData';
 
 // A4 Landscape dimensions in PDF points (1 pt = 1/72 inch): 297mm x 210mm
 const PDF_PAGE_WIDTH_PT = 841.89;
@@ -260,17 +268,28 @@ function drawHighlightedExcerpt(
   return curY;
 }
 
-function renderCoverCanvas(questions: ExtractedQuestion[], filterLabelAr: string): HTMLCanvasElement {
+interface PdfLinkAnnotation {
+  pageIndex: number; // 0-based
+  rectPx: [number, number, number, number]; // [x, y, width, height] in canvas pixels (top-left origin)
+  uri: string;
+}
+
+function renderCoverCanvas(
+  questions: ExtractedQuestion[],
+  filterLabelAr: string,
+  lecture: LectureDataset
+): { canvas: HTMLCanvasElement; links: PdfLinkAnnotation[] } {
   const canvas = document.createElement('canvas');
   canvas.width = CANVAS_W;
   canvas.height = CANVAS_H;
   const ctx = canvas.getContext('2d')!;
+  const links: PdfLinkAnnotation[] = [];
 
   // Clean Alabaster Base
   ctx.fillStyle = '#F8FAFC';
   ctx.fillRect(0, 0, CANVAS_W, CANVAS_H);
 
-  // Left Deep Radiological Slate Panel (42% width)
+  // Left Deep Radiological Slate Panel (40% width)
   ctx.fillStyle = '#0F172A';
   ctx.fillRect(0, 0, 700, CANVAS_H);
 
@@ -279,38 +298,67 @@ function renderCoverCanvas(questions: ExtractedQuestion[], filterLabelAr: string
   ctx.fillRect(700, 0, 6, CANVAS_H);
 
   // CT Gantry Geometric Schematic on Left Panel
-  drawCtGantryVector(ctx, 350, 470, 2.05, true);
+  drawCtGantryVector(ctx, 350, 350, 1.78, true);
 
-  // Left Panel Caption (English Academic Details)
+  // Left Panel Caption (English Academic Details & Credits)
   ctx.save();
   ctx.direction = 'ltr';
   ctx.textAlign = 'center';
   ctx.textBaseline = 'top';
 
-  ctx.font = `600 20px ${FONT_MONO}`;
+  ctx.font = `600 19px ${FONT_MONO}`;
   ctx.fillStyle = '#38BDF8';
-  ctx.fillText('COMPUTED TOMOGRAPHY · LEC. 7', 350, 770);
+  ctx.fillText(lecture.pdfCoverCodeEn, 350, 610);
 
   ctx.font = `600 28px ${FONT_EN}`;
   ctx.fillStyle = '#F8FAFC';
-  ctx.fillText(LECTURE_METADATA.universityEn, 350, 818);
+  ctx.fillText(LECTURE_METADATA.universityEn, 350, 650);
 
-  ctx.font = `400 18px ${FONT_EN}`;
+  ctx.font = `400 17px ${FONT_EN}`;
   ctx.fillStyle = '#94A3B8';
-  ctx.fillText('College of Health & Medical Technologies', 350, 862);
-  ctx.fillText('Radiological Technics Department · 2nd Year', 350, 892);
+  ctx.fillText('College of Health & Medical Technologies', 350, 694);
+  ctx.fillText('Radiological Technics Department · 2nd Year', 350, 722);
 
-  // Thin divider
+  // Thin divider above credits
   ctx.fillStyle = 'rgba(148,163,184,0.28)';
-  ctx.fillRect(210, 945, 280, 1.5);
+  ctx.fillRect(200, 768, 300, 1.5);
 
-  ctx.font = `500 21px ${FONT_EN}`;
-  ctx.fillStyle = '#E2E8F0';
-  ctx.fillText(`Lecturer: ${LECTURE_METADATA.lecturerEn}`, 350, 972);
+  // Exact Academic Credit Names
+  ctx.font = `600 22px ${FONT_EN}`;
+  ctx.fillStyle = '#F1F5F9';
+  FOOTER_CREDITS.forEach((name, idx) => {
+    ctx.fillText(name, 350, 796 + idx * 38);
+  });
 
-  ctx.font = `400 17px ${FONT_MONO}`;
+  // Thin divider above designer credit
+  ctx.fillStyle = 'rgba(148,163,184,0.25)';
+  ctx.fillRect(200, 932, 300, 1.5);
+
+  // Designer Credit + Instagram Link on Cover
+  ctx.direction = 'rtl';
+  ctx.font = `500 19px ${FONT_AR}`;
+  ctx.fillStyle = '#94A3B8';
+  ctx.fillText('تم تصميم هذا الموقع من قبل', 350, 960);
+
+  ctx.direction = 'ltr';
+  ctx.font = `600 21px ${FONT_MONO}`;
+  ctx.fillStyle = '#38BDF8';
+  const igLabel = `Instagram: ${DESIGNER_INSTAGRAM_HANDLE}`;
+  ctx.fillText(igLabel, 350, 998);
+  const igMetrics = ctx.measureText(igLabel);
+  const igW = igMetrics.width + 24;
+  ctx.fillStyle = 'rgba(56,189,248,0.45)';
+  ctx.fillRect(350 - igMetrics.width / 2, 1026, igMetrics.width, 1.5);
+
+  links.push({
+    pageIndex: 0,
+    rectPx: [350 - igW / 2, 990, igW, 44],
+    uri: DESIGNER_INSTAGRAM_URL,
+  });
+
+  ctx.font = `400 16px ${FONT_MONO}`;
   ctx.fillStyle = '#64748B';
-  ctx.fillText('A4 LANDSCAPE EDITION · 297 × 210 mm', 350, 1135);
+  ctx.fillText('A4 LANDSCAPE EDITION · 297 × 210 mm', 350, 1148);
   ctx.restore();
 
   // Right Panel: Arabic Title & Summary
@@ -320,24 +368,34 @@ function renderCoverCanvas(questions: ExtractedQuestion[], filterLabelAr: string
   ctx.textBaseline = 'top';
 
   const rx = CANVAS_W - 88;
+  const rightContentW = CANVAS_W - 878;
 
   ctx.font = `600 22px ${FONT_AR}`;
   ctx.fillStyle = '#0284C7';
-  ctx.fillText(`${LECTURE_METADATA.universityAr}  ·  ${LECTURE_METADATA.collegeAr}`, rx, 110);
+  ctx.fillText(`${LECTURE_METADATA.universityAr}  ·  ${LECTURE_METADATA.collegeAr}`, rx, 98);
 
-  ctx.font = `700 56px ${FONT_AR}`;
+  // Updated Exact Main Heading (wrapped cleanly across 2–3 lines)
+  ctx.font = `700 42px ${FONT_AR}`;
   ctx.fillStyle = '#0F172A';
-  ctx.fillText('بنك أسئلة التصوير المقطعي', rx, 185);
-  ctx.fillText('المرتبطة بالمحاضرة السابعة', rx, 265);
+  const headingLines = wrapLines(ctx, lecture.headingAr, rightContentW);
+  const headingLineH = 62;
+  headingLines.forEach((line, idx) => {
+    ctx.fillText(line, rx, 158 + idx * headingLineH);
+  });
 
-  ctx.font = `500 26px ${FONT_AR}`;
+  const subtitleY = Math.max(320, 158 + headingLines.length * headingLineH + 22);
+  ctx.font = `500 24px ${FONT_AR}`;
   ctx.fillStyle = '#475569';
-  ctx.fillText('تجميع شامل لأسئلة الامتحانات الثلاثة مع الاختيارات وتوضيح الإجابة الصحيحة', rx, 365);
-  ctx.fillText('والنص الحرفي المرجعي لكل سؤال من داخل ملف المحاضرة (CT-Scan Lec. 7)', rx, 412);
+  ctx.fillText('تجميع شامل لأسئلة الامتحانات الثلاثة مع الاختيارات وتوضيح الإجابة الصحيحة', rx, subtitleY);
+  ctx.fillText(
+    `والنص الحرفي المرجعي لكل سؤال من داخل ${lecture.titleAr} (${lecture.codeEn})`,
+    rx,
+    subtitleY + 42
+  );
 
   // Clean horizontal divider
   ctx.fillStyle = '#E2E8F0';
-  ctx.fillRect(790, 488, CANVAS_W - 878, 2);
+  ctx.fillRect(790, 488, rightContentW, 2);
 
   // 3 Clean Metric Columns
   const directCount = questions.filter((q) => q.matchType === 'direct').length;
@@ -355,7 +413,7 @@ function renderCoverCanvas(questions: ExtractedQuestion[], filterLabelAr: string
   metrics.forEach((m, i) => {
     const cxRight = startRight - i * (cardW + cardGap);
     const cardX = cxRight - cardW;
-    drawRoundedRect(ctx, cardX, 535, cardW, 185, 16);
+    drawRoundedRect(ctx, cardX, 530, cardW, 182, 16);
     ctx.fillStyle = '#FFFFFF';
     ctx.fill();
     ctx.strokeStyle = '#E2E8F0';
@@ -366,23 +424,23 @@ function renderCoverCanvas(questions: ExtractedQuestion[], filterLabelAr: string
     ctx.textAlign = 'right';
     ctx.font = `600 18px ${FONT_AR}`;
     ctx.fillStyle = '#64748B';
-    ctx.fillText(m.label, cxRight - 24, 562);
+    ctx.fillText(m.label, cxRight - 24, 556);
 
     ctx.direction = 'ltr';
     ctx.textAlign = 'right';
     ctx.font = `700 52px ${FONT_MONO}`;
     ctx.fillStyle = i === 0 ? '#0284C7' : i === 1 ? '#059669' : '#0F172A';
-    ctx.fillText(m.value, cxRight - 24, 606);
+    ctx.fillText(m.value, cxRight - 24, 600);
 
     ctx.direction = 'rtl';
     ctx.textAlign = 'right';
     ctx.font = `400 16px ${FONT_AR}`;
     ctx.fillStyle = '#64748B';
-    ctx.fillText(m.sub, cxRight - 24, 678);
+    ctx.fillText(m.sub, cxRight - 24, 672);
   });
 
   // Contents Box: What every page includes
-  drawRoundedRect(ctx, 790, 765, CANVAS_W - 878, 250, 16);
+  drawRoundedRect(ctx, 790, 756, rightContentW, 246, 16);
   ctx.fillStyle = '#FFFFFF';
   ctx.fill();
   ctx.strokeStyle = '#CBD5E1';
@@ -393,37 +451,63 @@ function renderCoverCanvas(questions: ExtractedQuestion[], filterLabelAr: string
   ctx.textAlign = 'right';
   ctx.font = `700 22px ${FONT_AR}`;
   ctx.fillStyle = '#0F172A';
-  ctx.fillText('تتضمن كل صفحة من هذا الملف أربعة عناصر منظّمة:', rx - 28, 795);
+  ctx.fillText('تتضمن كل صفحة من هذا الملف أربعة عناصر منظّمة:', rx - 28, 784);
 
   const items = [
     '01.  السؤال الأصلي كاملاً مع الإشارة لملف الامتحان ورقم السؤال.',
     '02.  جميع الاختيارات (A – E) مع تمييز وتظليل الإجابة الصحيحة ضمن الاختيارات.',
     '03.  صندوق الإجابة الصحيحة متبوعاً بتوضيح علمي موجز يربط الإجابة بموضوع المحاضرة.',
-    '04.  النص الحرفي الكامل من داخل المحاضرة السابعة مع رقم الشريحة وتظليل العبارة المرجعية.',
+    `04.  النص الحرفي الكامل من داخل ${lecture.titleAr} مع رقم الشريحة وتظليل العبارة المرجعية.`,
   ];
   ctx.font = `500 20px ${FONT_AR}`;
   ctx.fillStyle = '#334155';
   items.forEach((line, idx) => {
-    ctx.fillText(line, rx - 28, 845 + idx * 40);
+    ctx.fillText(line, rx - 28, 834 + idx * 39);
   });
 
   // Source Exam Files Footer on Right Panel
-  ctx.font = `500 18px ${FONT_AR}`;
+  ctx.font = `500 17px ${FONT_AR}`;
   ctx.fillStyle = '#64748B';
   ctx.fillText(
-    'المصادر المفحوصة: امتحان 23–24 الدور الأول  ·  امتحان 23–24 الدور الثاني  ·  امتحان 24–25 الدور الأول  ·  ملف Lec. 7 CT-Scan',
+    `المصادر المفحوصة: امتحان 23–24 الدور الأول  ·  امتحان 23–24 الدور الثاني  ·  امتحان 24–25 الدور الأول  ·  ملف ${lecture.codeEn}`,
     rx,
-    1125
+    1056
   );
+
+  // Clean bottom designer strip on Right Panel
+  ctx.fillStyle = '#E2E8F0';
+  ctx.fillRect(790, 1106, rightContentW, 1.5);
+
+  ctx.direction = 'rtl';
+  ctx.textAlign = 'right';
+  ctx.font = `600 18px ${FONT_AR}`;
+  ctx.fillStyle = '#475569';
+  ctx.fillText(`تم تصميم هذا الموقع من قبل  ${DESIGNER_INSTAGRAM_HANDLE}`, rx, 1134);
+
+  ctx.direction = 'ltr';
+  ctx.textAlign = 'left';
+  ctx.font = `500 16px ${FONT_MONO}`;
+  ctx.fillStyle = '#0284C7';
+  const shortUrl = 'instagram.com/mojtabakr1.sc';
+  ctx.fillText(shortUrl, 790, 1136);
+  const shortUrlW = ctx.measureText(shortUrl).width + 16;
+
+  links.push({
+    pageIndex: 0,
+    rectPx: [786, 1126, shortUrlW, 34],
+    uri: DESIGNER_INSTAGRAM_URL,
+  });
+
   ctx.restore();
 
-  return canvas;
+  return { canvas, links };
 }
 
 function renderQuestionCanvas(
   q: ExtractedQuestion,
   index: number,
-  total: number
+  total: number,
+  lecture: LectureDataset
 ): HTMLCanvasElement {
   const canvas = document.createElement('canvas');
   canvas.width = CANVAS_W;
@@ -449,7 +533,7 @@ function renderQuestionCanvas(
   ctx.textBaseline = 'middle';
   ctx.font = `600 19px ${FONT_MONO}`;
   ctx.fillStyle = '#38BDF8';
-  ctx.fillText(`CT-SCAN LEC. 7  ·  ${q.examLabelEn.toUpperCase()}  ·  ${q.originalQNum}`, 56, 38);
+  ctx.fillText(`${lecture.shortCodeEn}  ·  ${q.examLabelEn.toUpperCase()}  ·  ${q.originalQNum}`, 56, 38);
 
   ctx.font = `500 20px ${FONT_EN}`;
   ctx.fillStyle = '#E2E8F0';
@@ -758,7 +842,7 @@ function renderQuestionCanvas(
   ctx.textAlign = 'left';
   ctx.font = `500 14px ${FONT_MONO}`;
   ctx.fillStyle = '#64748B';
-  ctx.fillText(`Source: Lec. 7 CT-Scan · ${q.lectureSlideRef}`, rightX + 28, lecY + lecH - 36);
+  ctx.fillText(`Source: ${lecture.codeEn} · ${q.lectureSlideRef}`, rightX + 28, lecY + lecH - 36);
   ctx.restore();
 
   // =========================================================================
@@ -771,19 +855,19 @@ function renderQuestionCanvas(
   ctx.direction = 'ltr';
   ctx.textAlign = 'left';
   ctx.textBaseline = 'middle';
-  ctx.font = `500 16px ${FONT_EN}`;
-  ctx.fillStyle = '#64748B';
-  ctx.fillText(
-    `${LECTURE_METADATA.universityEn}  ·  ${LECTURE_METADATA.courseEn}  ·  ${LECTURE_METADATA.lecturerEn}`,
-    56,
-    1210
-  );
+  ctx.font = `600 15px ${FONT_EN}`;
+  ctx.fillStyle = '#475569';
+  ctx.fillText(FOOTER_CREDITS.join('  ·  '), 56, 1210);
 
   ctx.direction = 'rtl';
   ctx.textAlign = 'right';
-  ctx.font = `500 16px ${FONT_AR}`;
+  ctx.font = `500 15px ${FONT_AR}`;
   ctx.fillStyle = '#64748B';
-  ctx.fillText(`صفحة ${index + 2} من ${total + 1}  ·  اتجاه الصفحة: بالعرض (A4 Landscape)`, CANVAS_W - 56, 1210);
+  ctx.fillText(
+    `صفحة ${index + 2} من ${total + 1}  ·  ${lecture.titleAr}  ·  تم تصميم هذا الموقع من قبل ${DESIGNER_INSTAGRAM_HANDLE}`,
+    CANVAS_W - 56,
+    1210
+  );
   ctx.restore();
 
   return canvas;
@@ -801,9 +885,12 @@ function base64ToUint8Array(base64: string): Uint8Array {
 
 /**
  * Pure TypeScript PDF-1.4 Binary Assembler for A4 Landscape Image Pages.
- * Embeds each high-DPI JPEG slide into a valid multi-page PDF without external dependencies.
+ * Embeds each high-DPI JPEG slide and optional clickable URI link annotations.
  */
-function buildLandscapePdfBinary(jpegPages: { bytes: Uint8Array; width: number; height: number }[]): Blob {
+function buildLandscapePdfBinary(
+  jpegPages: { bytes: Uint8Array; width: number; height: number }[],
+  annotations: PdfLinkAnnotation[] = []
+): Blob {
   const encoder = new TextEncoder();
   const chunks: Uint8Array[] = [];
   const offsets: number[] = [0]; // Object 0 is always free
@@ -829,6 +916,9 @@ function buildLandscapePdfBinary(jpegPages: { bytes: Uint8Array; width: number; 
     pushStr('\nendobj\n');
   };
 
+  const escapePdfStr = (value: string) =>
+    value.replace(/\\/g, '\\\\').replace(/\(/g, '\\(').replace(/\)/g, '\\)');
+
   // PDF Header + binary marker comment
   pushStr('%PDF-1.4\n%\xFF\xFF\xFF\xFF\n');
 
@@ -840,6 +930,16 @@ function buildLandscapePdfBinary(jpegPages: { bytes: Uint8Array; width: number; 
   //   pageObj = 3 + i * 3
   //   imgObj  = 4 + i * 3
   //   cntObj  = 5 + i * 3
+  // Annotations start at: 3 + pageCount * 3
+
+  const annotStartObj = 3 + pageCount * 3;
+  const pageAnnotMap = new Map<number, number[]>();
+  annotations.forEach((annot, idx) => {
+    const objNum = annotStartObj + idx;
+    const list = pageAnnotMap.get(annot.pageIndex) ?? [];
+    list.push(objNum);
+    pageAnnotMap.set(annot.pageIndex, list);
+  });
 
   const pageRefs: string[] = [];
   for (let i = 0; i < pageCount; i++) {
@@ -863,11 +963,14 @@ function buildLandscapePdfBinary(jpegPages: { bytes: Uint8Array; width: number; 
     const imgObj = 4 + i * 3;
     const cntObj = 5 + i * 3;
     const imgName = `Im${i + 1}`;
+    const pageAnnots = pageAnnotMap.get(i) ?? [];
+    const annotsEntry =
+      pageAnnots.length > 0 ? ` /Annots [${pageAnnots.map((n) => `${n} 0 R`).join(' ')}]` : '';
 
     // Page Dictionary (A4 Landscape: 841.89 x 595.28 pt)
     beginObj(pageObj);
     pushStr(
-      `<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ${PDF_PAGE_WIDTH_PT} ${PDF_PAGE_HEIGHT_PT}] /Resources << /XObject << /${imgName} ${imgObj} 0 R >> >> /Contents ${cntObj} 0 R >>`
+      `<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ${PDF_PAGE_WIDTH_PT} ${PDF_PAGE_HEIGHT_PT}] /Resources << /XObject << /${imgName} ${imgObj} 0 R >> >> /Contents ${cntObj} 0 R${annotsEntry} >>`
     );
     endObj();
 
@@ -890,9 +993,27 @@ function buildLandscapePdfBinary(jpegPages: { bytes: Uint8Array; width: number; 
     endObj();
   }
 
+  // Clickable Link Annotation Objects
+  annotations.forEach((annot, idx) => {
+    const objNum = annotStartObj + idx;
+    const [x, y, w, h] = annot.rectPx;
+    const x1 = ((x / CANVAS_W) * PDF_PAGE_WIDTH_PT).toFixed(2);
+    const x2 = (((x + w) / CANVAS_W) * PDF_PAGE_WIDTH_PT).toFixed(2);
+    const y2 = (((CANVAS_H - y) / CANVAS_H) * PDF_PAGE_HEIGHT_PT).toFixed(2);
+    const y1 = (((CANVAS_H - (y + h)) / CANVAS_H) * PDF_PAGE_HEIGHT_PT).toFixed(2);
+
+    beginObj(objNum);
+    pushStr(
+      `<< /Type /Annot /Subtype /Link /Rect [${x1} ${y1} ${x2} ${y2}] /Border [0 0 0] /A << /S /URI /URI (${escapePdfStr(
+        annot.uri
+      )}) >> >>`
+    );
+    endObj();
+  });
+
   // Cross-Reference Table
   const xrefOffset = byteLength;
-  const totalObjects = 2 + pageCount * 3;
+  const totalObjects = 2 + pageCount * 3 + annotations.length;
   pushStr(`xref\n0 ${totalObjects + 1}\n`);
   pushStr('0000000000 65535 f \n');
   for (let objNum = 1; objNum <= totalObjects; objNum++) {
@@ -916,6 +1037,7 @@ function buildLandscapePdfBinary(jpegPages: { bytes: Uint8Array; width: number; 
 export async function generateLandscapeStudyPdf(
   questions: ExtractedQuestion[],
   filterLabelAr: string,
+  lecture: LectureDataset = LECTURE_DATASETS['lec-7'],
   onProgress?: (current: number, total: number) => void
 ): Promise<void> {
   if (typeof document !== 'undefined' && 'fonts' in document) {
@@ -924,11 +1046,17 @@ export async function generateLandscapeStudyPdf(
 
   const totalPages = questions.length + 1; // Cover + 1 page per question
   const jpegPages: { bytes: Uint8Array; width: number; height: number }[] = [];
+  const allLinks: PdfLinkAnnotation[] = [];
 
   // Render Cover Slide
   onProgress?.(1, totalPages);
   await new Promise((r) => setTimeout(r, 15));
-  const coverCanvas = renderCoverCanvas(questions, filterLabelAr);
+  const { canvas: coverCanvas, links: coverLinks } = renderCoverCanvas(
+    questions,
+    filterLabelAr,
+    lecture
+  );
+  allLinks.push(...coverLinks);
   const coverDataUrl = coverCanvas.toDataURL('image/jpeg', 0.94);
   jpegPages.push({
     bytes: base64ToUint8Array(coverDataUrl.split(',')[1]),
@@ -940,20 +1068,26 @@ export async function generateLandscapeStudyPdf(
   for (let i = 0; i < questions.length; i++) {
     onProgress?.(i + 2, totalPages);
     await new Promise((r) => setTimeout(r, 12));
-    const qCanvas = renderQuestionCanvas(questions[i], i, questions.length);
+    const qCanvas = renderQuestionCanvas(questions[i], i, questions.length, lecture);
     const dataUrl = qCanvas.toDataURL('image/jpeg', 0.94);
     jpegPages.push({
       bytes: base64ToUint8Array(dataUrl.split(',')[1]),
       width: qCanvas.width,
       height: qCanvas.height,
     });
+    // Add clickable Instagram link on the bottom-right footer of each slide
+    allLinks.push({
+      pageIndex: i + 1,
+      rectPx: [1220, 1188, 480, 44],
+      uri: DESIGNER_INSTAGRAM_URL,
+    });
   }
 
-  const pdfBlob = buildLandscapePdfBinary(jpegPages);
+  const pdfBlob = buildLandscapePdfBinary(jpegPages, allLinks);
   const url = URL.createObjectURL(pdfBlob);
   const link = document.createElement('a');
   link.href = url;
-  link.download = `CT_Scan_Lec7_Questions_Landscape_${questions.length}Q.pdf`;
+  link.download = `${lecture.downloadFilePrefix}_${questions.length}Q.pdf`;
   document.body.appendChild(link);
   link.click();
   document.body.removeChild(link);

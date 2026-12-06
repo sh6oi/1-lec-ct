@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { type FormEvent, useEffect, useMemo, useState } from 'react';
 import {
   ChevronLeft,
   ChevronRight,
@@ -19,17 +19,21 @@ import {
   Type,
   BookOpen,
   ArrowRight,
+  Lock,
+  Eye,
+  EyeOff,
 } from 'lucide-react';
 import {
   ChoiceLetter,
   DESIGNER_INSTAGRAM_HANDLE,
   DESIGNER_INSTAGRAM_URL,
   ExamSourceId,
-  EXTRACTED_QUESTIONS,
   FOOTER_CREDITS,
+  HUB_HEADING_AR,
+  LECTURE_DATASETS,
   LECTURE_METADATA,
   LECTURES_CATALOG,
-  MAIN_HEADING_AR,
+  LectureId,
 } from './data/ctLectureData';
 import { LandscapeSlideCard, TextScale } from './components/LandscapeSlideCard';
 import { LectureMappingView } from './components/LectureMappingView';
@@ -44,8 +48,25 @@ type StudyMode = 'solution' | 'practice';
 const STORAGE_BOOKMARKS = 'ct_lec7_bookmarks_v1';
 const STORAGE_THEME = 'ct_lec7_theme_v1';
 
+const LECTURE_PASSCODES: Partial<Record<LectureId, string>> = {
+  'lec-8': '5454',
+};
+
+function normalizePasscodeDigits(raw: string): string {
+  return raw
+    .trim()
+    .replace(/[٠-٩]/g, (d) => String(d.charCodeAt(0) - 0x0660))
+    .replace(/[۰-۹]/g, (d) => String(d.charCodeAt(0) - 0x06f0));
+}
+
 export default function App() {
-  const [selectedLectureId, setSelectedLectureId] = useState<string | null>(null);
+  const [selectedLectureId, setSelectedLectureId] = useState<LectureId | null>(null);
+  const [unlockedLectures, setUnlockedLectures] = useState<Partial<Record<LectureId, boolean>>>({});
+  const [pendingLockLectureId, setPendingLockLectureId] = useState<LectureId | null>(null);
+  const [passcodeInput, setPasscodeInput] = useState('');
+  const [passcodeError, setPasscodeError] = useState<string | null>(null);
+  const [showPasscode, setShowPasscode] = useState(false);
+
   const [activeSection, setActiveSection] = useState<ActiveSection>('studio');
   const [filterMode, setFilterMode] = useState<FilterMode>('all');
   const [studyMode, setStudyMode] = useState<StudyMode>('solution');
@@ -106,8 +127,13 @@ export default function App() {
     });
   };
 
+  const activeLecture = selectedLectureId
+    ? LECTURE_DATASETS[selectedLectureId]
+    : LECTURE_DATASETS['lec-7'];
+  const activeQuestions = activeLecture.questions;
+
   const filteredQuestions = useMemo(() => {
-    let list = EXTRACTED_QUESTIONS;
+    let list = activeQuestions;
 
     if (filterMode === 'direct') {
       list = list.filter((q) => q.matchType === 'direct');
@@ -132,7 +158,7 @@ export default function App() {
     }
 
     return list;
-  }, [filterMode, bookmarks, searchQuery]);
+  }, [activeQuestions, filterMode, bookmarks, searchQuery]);
 
   const filterLabelAr = useMemo(() => {
     if (searchQuery.trim()) {
@@ -140,7 +166,7 @@ export default function App() {
     }
     switch (filterMode) {
       case 'all':
-        return 'جميع الأسئلة المرتبطة بالمحاضرة السابعة';
+        return `جميع الأسئلة المرتبطة بـ${activeLecture.titleAr}`;
       case 'direct':
         return 'الأسئلة ذات المطابقة النصية المباشرة فقط';
       case 'bookmarked':
@@ -152,7 +178,7 @@ export default function App() {
       case '24-25-1st':
         return 'امتحان 2024–2025 · الدور الأول';
     }
-  }, [filterMode, searchQuery]);
+  }, [filterMode, searchQuery, activeLecture.titleAr]);
 
   // Keep slide index within bounds when filter or search changes
   useEffect(() => {
@@ -184,11 +210,57 @@ export default function App() {
     return () => window.removeEventListener('keydown', handleKeyDown);
   }, [activeSection, filteredQuestions.length, presenterOpen, selectedLectureId]);
 
-  const handleOpenLecture = (lectureId: string) => {
+  // Close passcode modal on Escape
+  useEffect(() => {
+    if (!pendingLockLectureId) return;
+    const handleEsc = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        setPendingLockLectureId(null);
+        setPasscodeInput('');
+        setPasscodeError(null);
+      }
+    };
+    window.addEventListener('keydown', handleEsc);
+    return () => window.removeEventListener('keydown', handleEsc);
+  }, [pendingLockLectureId]);
+
+  const openLectureUnlocked = (lectureId: LectureId) => {
     setSelectedLectureId(lectureId);
     setActiveSection('studio');
+    setFilterMode('all');
+    setSearchQuery('');
     setCurrentIndex(0);
+    setExportStatusMsg(null);
     window.scrollTo({ top: 0, behavior: 'smooth' });
+  };
+
+  const handleOpenLecture = (lectureId: LectureId) => {
+    const requiredCode = LECTURE_PASSCODES[lectureId];
+    if (requiredCode && !unlockedLectures[lectureId]) {
+      setPendingLockLectureId(lectureId);
+      setPasscodeInput('');
+      setPasscodeError(null);
+      setShowPasscode(false);
+      return;
+    }
+    openLectureUnlocked(lectureId);
+  };
+
+  const handleSubmitPasscode = (e: FormEvent) => {
+    e.preventDefault();
+    if (!pendingLockLectureId) return;
+    const requiredCode = LECTURE_PASSCODES[pendingLockLectureId];
+    const normalized = normalizePasscodeDigits(passcodeInput);
+    if (!requiredCode || normalized === requiredCode) {
+      const targetId = pendingLockLectureId;
+      setUnlockedLectures((prev) => ({ ...prev, [targetId]: true }));
+      setPendingLockLectureId(null);
+      setPasscodeInput('');
+      setPasscodeError(null);
+      openLectureUnlocked(targetId);
+    } else {
+      setPasscodeError('الرمز السري غير صحيح، يرجى المحاولة مرة أخرى.');
+    }
   };
 
   const handleBackToLectures = () => {
@@ -229,7 +301,7 @@ export default function App() {
   const handleJumpToQuestion = (questionId: number) => {
     setFilterMode('all');
     setSearchQuery('');
-    const idx = EXTRACTED_QUESTIONS.findIndex((q) => q.id === questionId);
+    const idx = activeQuestions.findIndex((q) => q.id === questionId);
     if (idx !== -1) {
       setCurrentIndex(idx);
       setActiveSection('studio');
@@ -247,11 +319,16 @@ export default function App() {
     setIsExportingPdf(true);
     setExportStatusMsg(null);
     try {
-      await generateLandscapeStudyPdf(filteredQuestions, filterLabelAr, (current, total) => {
-        setPdfProgress({ current, total });
-      });
+      await generateLandscapeStudyPdf(
+        filteredQuestions,
+        filterLabelAr,
+        activeLecture,
+        (current, total) => {
+          setPdfProgress({ current, total });
+        }
+      );
       setExportStatusMsg(
-        `تم إنشاء وتحميل ملف PDF بالعرض بنجاح (${filteredQuestions.length + 1} صفحة · A4 Landscape).`
+        `تم إنشاء وتحميل ملف PDF بالعرض لـ${activeLecture.titleAr} بنجاح (${filteredQuestions.length + 1} صفحة · A4 Landscape).`
       );
     } catch {
       setExportStatusMsg('تعذّر تصدير ملف PDF مباشرة — يمكنك استخدام خيار الطباعة كـ PDF بالعرض.');
@@ -265,11 +342,12 @@ export default function App() {
     window.print();
   };
 
-  const directTotal = EXTRACTED_QUESTIONS.filter((q) => q.matchType === 'direct').length;
+  const directTotal = activeQuestions.filter((q) => q.matchType === 'direct').length;
+  const bookmarkedInLectureCount = activeQuestions.filter((q) => bookmarks.includes(q.id)).length;
   const countByExam = {
-    '23-24-1st': EXTRACTED_QUESTIONS.filter((q) => q.examSource === '23-24-1st').length,
-    '23-24-2nd': EXTRACTED_QUESTIONS.filter((q) => q.examSource === '23-24-2nd').length,
-    '24-25-1st': EXTRACTED_QUESTIONS.filter((q) => q.examSource === '24-25-1st').length,
+    '23-24-1st': activeQuestions.filter((q) => q.examSource === '23-24-1st').length,
+    '23-24-2nd': activeQuestions.filter((q) => q.examSource === '23-24-2nd').length,
+    '24-25-1st': activeQuestions.filter((q) => q.examSource === '24-25-1st').length,
   };
 
   return (
@@ -456,7 +534,7 @@ export default function App() {
               <span>{LECTURE_METADATA.lecturerAr}</span>
             </div>
             <h1 className="text-xl sm:text-2xl lg:text-[28px] font-bold text-slate-950 dark:text-white leading-snug text-balance">
-              {MAIN_HEADING_AR}
+              {selectedLectureId === null ? HUB_HEADING_AR : activeLecture.headingAr}
             </h1>
             {selectedLectureId === null ? (
               <p className="text-sm text-slate-600 dark:text-slate-300 leading-relaxed">
@@ -467,9 +545,9 @@ export default function App() {
               <p className="text-sm text-slate-600 dark:text-slate-300 leading-relaxed">
                 منصة عرض وتدريس متكاملة للقاعة والداتا شو تضم{' '}
                 <span className="font-mono-num font-bold text-[#0284C7] dark:text-sky-400">
-                  {EXTRACTED_QUESTIONS.length}
+                  {activeQuestions.length}
                 </span>{' '}
-                سؤالاً مستخرجاً من الامتحانات الثلاثة (منها{' '}
+                سؤالاً مستخرجاً من الامتحانات الثلاثة لـ{activeLecture.titleAr} (منها{' '}
                 <span className="font-mono-num font-bold text-emerald-700 dark:text-emerald-400">
                   {directTotal}
                 </span>{' '}
@@ -561,43 +639,77 @@ export default function App() {
             </div>
 
             <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-5">
-              {LECTURES_CATALOG.map((lecture) => (
-                <button
-                  key={lecture.id}
-                  type="button"
-                  onClick={() => handleOpenLecture(lecture.id)}
-                  className="group text-right bg-white dark:bg-[#0F172A] rounded-2xl border border-slate-200 dark:border-slate-800 hover:border-[#0284C7] dark:hover:border-sky-400 p-6 flex flex-col justify-between gap-6 transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0284C7]"
-                >
-                  <div className="space-y-3">
-                    <div className="flex items-center justify-between gap-3 text-xs text-slate-500 dark:text-slate-400">
-                      <span className="font-mono-num" dir="ltr">
-                        {lecture.codeEn}
-                      </span>
-                      <span className="font-mono-num font-semibold text-[#0284C7] dark:text-sky-400">
-                        {lecture.questionCount} سؤالاً
-                      </span>
-                    </div>
+              {LECTURES_CATALOG.map((lecture) => {
+                const isLocked = Boolean(
+                  LECTURE_PASSCODES[lecture.id] && !unlockedLectures[lecture.id]
+                );
 
-                    <div className="flex items-center gap-3">
-                      <div className="w-10 h-10 rounded-xl bg-sky-50 dark:bg-sky-950/60 border border-sky-200 dark:border-sky-800 flex items-center justify-center shrink-0">
-                        <BookOpen className="w-5 h-5 text-[#0284C7] dark:text-sky-400" />
+                return (
+                  <button
+                    key={lecture.id}
+                    type="button"
+                    onClick={() => handleOpenLecture(lecture.id)}
+                    className="group text-right bg-white dark:bg-[#0F172A] rounded-2xl border border-slate-200 dark:border-slate-800 hover:border-[#0284C7] dark:hover:border-sky-400 p-6 flex flex-col justify-between gap-6 transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#0284C7]"
+                  >
+                    <div className="space-y-3">
+                      <div className="flex items-center justify-between gap-3 text-xs text-slate-500 dark:text-slate-400">
+                        <span className="font-mono-num" dir="ltr">
+                          {lecture.codeEn}
+                        </span>
+                        <div className="flex items-center gap-2">
+                          {isLocked && (
+                            <span className="inline-flex items-center gap-1 text-amber-600 dark:text-amber-400 font-semibold">
+                              <Lock className="w-3.5 h-3.5" />
+                              <span>مقفلة</span>
+                            </span>
+                          )}
+                          <span className="font-mono-num font-semibold text-[#0284C7] dark:text-sky-400">
+                            {lecture.questionCount} سؤالاً
+                          </span>
+                        </div>
                       </div>
-                      <h3 className="text-xl sm:text-2xl font-bold text-slate-950 dark:text-white group-hover:text-[#0284C7] dark:group-hover:text-sky-400 transition-colors">
-                        {lecture.titleAr}
-                      </h3>
+
+                      <div className="flex items-center gap-3">
+                        <div
+                          className={`w-10 h-10 rounded-xl border flex items-center justify-center shrink-0 ${
+                            isLocked
+                              ? 'bg-amber-50 dark:bg-amber-950/50 border-amber-200 dark:border-amber-800'
+                              : 'bg-sky-50 dark:bg-sky-950/60 border-sky-200 dark:border-sky-800'
+                          }`}
+                        >
+                          {isLocked ? (
+                            <Lock className="w-5 h-5 text-amber-600 dark:text-amber-400" />
+                          ) : (
+                            <BookOpen className="w-5 h-5 text-[#0284C7] dark:text-sky-400" />
+                          )}
+                        </div>
+                        <h3 className="text-xl sm:text-2xl font-bold text-slate-950 dark:text-white group-hover:text-[#0284C7] dark:group-hover:text-sky-400 transition-colors">
+                          {lecture.titleAr}
+                        </h3>
+                      </div>
+
+                      <p className="text-sm text-slate-600 dark:text-slate-300 leading-relaxed">
+                        {lecture.descriptionAr}
+                      </p>
                     </div>
 
-                    <p className="text-sm text-slate-600 dark:text-slate-300 leading-relaxed">
-                      {lecture.descriptionAr}
-                    </p>
-                  </div>
-
-                  <div className="pt-4 border-t border-slate-100 dark:border-slate-800 flex items-center justify-between text-xs sm:text-sm font-semibold text-[#0284C7] dark:text-sky-400">
-                    <span>عرض الـ {lecture.questionCount} سؤالاً</span>
-                    <ChevronLeft className="w-4 h-4 transition-transform group-hover:-translate-x-1" />
-                  </div>
-                </button>
-              ))}
+                    <div
+                      className={`pt-4 border-t border-slate-100 dark:border-slate-800 flex items-center justify-between text-xs sm:text-sm font-semibold ${
+                        isLocked
+                          ? 'text-amber-700 dark:text-amber-400'
+                          : 'text-[#0284C7] dark:text-sky-400'
+                      }`}
+                    >
+                      <span>
+                        {isLocked
+                          ? 'أدخل الرمز السري للفتح'
+                          : `عرض الـ ${lecture.questionCount} سؤالاً`}
+                      </span>
+                      <ChevronLeft className="w-4 h-4 transition-transform group-hover:-translate-x-1" />
+                    </div>
+                  </button>
+                );
+              })}
             </div>
           </section>
         )}
@@ -627,12 +739,12 @@ export default function App() {
               <div className="flex items-center gap-1 p-1 bg-slate-200/75 dark:bg-slate-900 rounded-xl border border-slate-200 dark:border-slate-800 overflow-x-auto">
                 {(
                   [
-                    { id: 'all', label: `الكل (${EXTRACTED_QUESTIONS.length})` },
+                    { id: 'all', label: `الكل (${activeQuestions.length})` },
                     { id: 'direct', label: `مطابقة مباشرة (${directTotal})` },
                     { id: '23-24-1st', label: `23–24 الأول (${countByExam['23-24-1st']})` },
                     { id: '23-24-2nd', label: `23–24 الثاني (${countByExam['23-24-2nd']})` },
                     { id: '24-25-1st', label: `24–25 الأول (${countByExam['24-25-1st']})` },
-                    { id: 'bookmarked', label: `المفضلة (${bookmarks.length})` },
+                    { id: 'bookmarked', label: `المفضلة (${bookmarkedInLectureCount})` },
                   ] as const
                 ).map((tab) => (
                   <button
@@ -780,7 +892,7 @@ export default function App() {
               <p className="text-xs sm:text-sm text-slate-600 dark:text-slate-400">
                 {filterMode === 'bookmarked'
                   ? 'اضغط على أيقونة الحفظ (Bookmark) في أعلى أي شريحة لحفظ الأسئلة المهمة ومراجعتها أو تصديرها في PDF مخصص.'
-                  : 'جرّب كلمات أخرى مثل: gantry أو superimposition أو qualitative أو تراكب.'}
+                  : activeLecture.searchPlaceholderHintAr}
               </p>
               <button
                 type="button"
@@ -790,7 +902,7 @@ export default function App() {
                 }}
                 className="inline-flex items-center gap-2 px-4 py-2 rounded-lg bg-[#0284C7] text-white text-xs font-semibold hover:bg-[#0369A1] cursor-pointer"
               >
-                <span>عرض جميع الأسئلة ({EXTRACTED_QUESTIONS.length})</span>
+                <span>عرض جميع الأسئلة ({activeQuestions.length})</span>
               </button>
             </section>
           )}
@@ -817,6 +929,9 @@ export default function App() {
                 textScale={textScale}
                 isBookmarked={bookmarks.includes(activeQuestion.id)}
                 onToggleBookmark={() => toggleBookmark(activeQuestion.id)}
+                lectureShortCode={activeLecture.shortCodeEn}
+                lectureSourceFile={activeLecture.sourceFileName}
+                lectureTitleAr={activeLecture.titleAr}
               />
 
               {/* Slide Navigation Footer */}
@@ -955,17 +1070,19 @@ export default function App() {
             {/* Cover Page Preview Card */}
             <div className="bg-white dark:bg-[#0F172A] rounded-2xl border border-slate-200 dark:border-slate-800 shadow-sm overflow-hidden grid grid-cols-1 lg:grid-cols-12 lg:aspect-[297/210]">
               <div className="lg:col-span-5 bg-[#0F172A] dark:bg-[#060B16] text-white p-8 flex flex-col items-center justify-center text-center gap-5">
-                <CtSchematicMotif className="w-44 h-44" variant="dark" />
+                <CtSchematicMotif className="w-40 h-40" variant="dark" />
                 <div className="space-y-1.5" dir="ltr">
                   <div className="text-xs font-mono-num text-sky-400 tracking-wider">
-                    COMPUTED TOMOGRAPHY · LEC. 7
+                    {activeLecture.pdfCoverCodeEn}
                   </div>
                   <div className="text-lg font-latin font-bold">{LECTURE_METADATA.universityEn}</div>
                   <div className="text-xs font-latin text-slate-400">
                     {LECTURE_METADATA.collegeEn}
                   </div>
-                  <div className="text-xs font-latin text-slate-300 pt-2">
-                    Lecturer: {LECTURE_METADATA.lecturerEn}
+                  <div className="pt-3 mt-2 border-t border-slate-700/70 space-y-0.5 text-xs font-latin font-semibold text-slate-100">
+                    {FOOTER_CREDITS.map((name) => (
+                      <div key={name}>{name}</div>
+                    ))}
                   </div>
                 </div>
               </div>
@@ -976,7 +1093,7 @@ export default function App() {
                     {LECTURE_METADATA.universityAr} · {LECTURE_METADATA.collegeAr}
                   </div>
                   <h3 className="text-2xl sm:text-3xl font-bold text-slate-950 dark:text-white leading-tight">
-                    {MAIN_HEADING_AR}
+                    {activeLecture.headingAr}
                   </h3>
                   <p className="text-sm text-slate-600 dark:text-slate-300 leading-relaxed">
                     مجموعة منقّحة وموثّقة من ملفات الامتحانات الثلاثة ({filterLabelAr})، مصممة بصفحات
@@ -1007,9 +1124,20 @@ export default function App() {
                 </div>
 
                 <div className="text-xs text-slate-500 dark:text-slate-400 flex flex-wrap items-center justify-between gap-2">
-                  <span>صفحة الغلاف · 01 / {filteredQuestions.length + 1}</span>
+                  <span>
+                    تم تصميم هذا الموقع من قبل{' '}
+                    <a
+                      href={DESIGNER_INSTAGRAM_URL}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="font-semibold text-[#0284C7] dark:text-sky-400 hover:underline"
+                      dir="ltr"
+                    >
+                      {DESIGNER_INSTAGRAM_HANDLE}
+                    </a>
+                  </span>
                   <span className="font-mono-num" dir="ltr">
-                    A4 Landscape · 297 × 210 mm
+                    01 / {filteredQuestions.length + 1} · A4 Landscape
                   </span>
                 </div>
               </div>
@@ -1030,6 +1158,9 @@ export default function App() {
                   textScale={textScale}
                   isBookmarked={bookmarks.includes(q.id)}
                   onToggleBookmark={() => toggleBookmark(q.id)}
+                  lectureShortCode={activeLecture.shortCodeEn}
+                  lectureSourceFile={activeLecture.sourceFileName}
+                  lectureTitleAr={activeLecture.titleAr}
                 />
               ))}
             </div>
@@ -1041,7 +1172,7 @@ export default function App() {
         =================================================================== */}
         {selectedLectureId !== null && activeSection === 'mapping' && (
           <LectureMappingView
-            questions={EXTRACTED_QUESTIONS}
+            lecture={activeLecture}
             onJumpToQuestion={handleJumpToQuestion}
           />
         )}
@@ -1053,16 +1184,16 @@ export default function App() {
           <section className="space-y-6">
             <div className="border-b border-slate-200 dark:border-slate-800 pb-4">
               <h2 className="text-xl sm:text-2xl font-bold text-slate-900 dark:text-white">
-                تقرير فحص الملفات الأربعة ومطابقة الأسئلة
+                تقرير فحص الملفات ومطابقة الأسئلة — {activeLecture.titleAr}
               </h2>
               <p className="text-sm text-slate-600 dark:text-slate-300 mt-1">
-                ملخص دقيق لنتائج فرز أسئلة الامتحانات الثلاثة مقابل محتوى ملف المحاضرة السابعة (lec_7._CT-Scan).
+                ملخص دقيق لنتائج فرز أسئلة الامتحانات الثلاثة مقابل محتوى ملف {activeLecture.titleAr} ({activeLecture.sourceFileName}).
               </p>
             </div>
 
             <div className="grid grid-cols-1 md:grid-cols-3 gap-5">
               {LECTURE_METADATA.examFiles.map((file) => {
-                const matched = EXTRACTED_QUESTIONS.filter((q) => q.examSource === file.id);
+                const matched = activeQuestions.filter((q) => q.examSource === file.id);
                 const direct = matched.filter((q) => q.matchType === 'direct').length;
                 const related = matched.filter((q) => q.matchType === 'related').length;
 
@@ -1127,7 +1258,7 @@ export default function App() {
               <div className="px-5 py-4 bg-slate-50 dark:bg-slate-900/70 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between">
                 <div className="flex items-center gap-2 text-sm font-bold text-slate-900 dark:text-white">
                   <Layers className="w-4 h-4 text-[#0284C7] dark:text-sky-400" />
-                  <span>الجدول الكامل للأسئلة المستخرجة ({EXTRACTED_QUESTIONS.length} سؤالاً)</span>
+                  <span>الجدول الكامل للأسئلة المستخرجة ({activeQuestions.length} سؤالاً)</span>
                 </div>
               </div>
               <div className="overflow-x-auto">
@@ -1143,7 +1274,7 @@ export default function App() {
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
-                    {EXTRACTED_QUESTIONS.map((q, idx) => (
+                    {activeQuestions.map((q, idx) => (
                       <tr
                         key={q.id}
                         onClick={() => handleJumpToQuestion(q.id)}
@@ -1239,6 +1370,120 @@ export default function App() {
       </footer>
 
       {/* =====================================================================
+          LECTURE PASSCODE UNLOCK MODAL
+      ===================================================================== */}
+      {pendingLockLectureId !== null && (
+        <div
+          className="no-print fixed inset-0 z-50 bg-slate-950/60 backdrop-blur-sm flex items-center justify-center p-4"
+          onClick={() => {
+            setPendingLockLectureId(null);
+            setPasscodeInput('');
+            setPasscodeError(null);
+          }}
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="passcode-modal-title"
+        >
+          <div
+            className="w-full max-w-md rounded-2xl bg-white dark:bg-[#0F172A] border border-slate-200 dark:border-slate-800 shadow-2xl overflow-hidden"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="px-6 py-5 border-b border-slate-100 dark:border-slate-800 flex items-center justify-between gap-4">
+              <div className="flex items-center gap-3">
+                <div className="w-10 h-10 rounded-xl bg-amber-50 dark:bg-amber-950/50 border border-amber-200 dark:border-amber-800 flex items-center justify-center shrink-0">
+                  <Lock className="w-5 h-5 text-amber-600 dark:text-amber-400" />
+                </div>
+                <div>
+                  <h2
+                    id="passcode-modal-title"
+                    className="text-base sm:text-lg font-bold text-slate-950 dark:text-white"
+                  >
+                    {LECTURE_DATASETS[pendingLockLectureId].titleAr}
+                  </h2>
+                  <p className="text-xs text-slate-500 dark:text-slate-400">
+                    هذه المحاضرة محمية برمز سري
+                  </p>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => {
+                  setPendingLockLectureId(null);
+                  setPasscodeInput('');
+                  setPasscodeError(null);
+                }}
+                className="p-1.5 rounded-lg text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors cursor-pointer"
+                aria-label="إغلاق"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <form onSubmit={handleSubmitPasscode} className="p-6 space-y-5">
+              <div className="space-y-2">
+                <label
+                  htmlFor="lecture-passcode-input"
+                  className="block text-sm font-semibold text-slate-800 dark:text-slate-200"
+                >
+                  أدخل الرمز السري لفتح المحاضرة
+                </label>
+                <div className="relative">
+                  <input
+                    id="lecture-passcode-input"
+                    type={showPasscode ? 'text' : 'password'}
+                    inputMode="numeric"
+                    autoFocus
+                    autoComplete="off"
+                    dir="ltr"
+                    value={passcodeInput}
+                    onChange={(e) => {
+                      setPasscodeInput(e.target.value);
+                      if (passcodeError) setPasscodeError(null);
+                    }}
+                    placeholder="••••"
+                    className="w-full px-4 py-3 pl-11 rounded-xl border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-900 text-center font-mono-num text-xl tracking-[0.35em] text-slate-950 dark:text-white placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-[#0284C7] focus:border-[#0284C7]"
+                  />
+                  <button
+                    type="button"
+                    onClick={() => setShowPasscode((prev) => !prev)}
+                    className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 cursor-pointer"
+                    aria-label={showPasscode ? 'إخفاء الرمز السري' : 'إظهار الرمز السري'}
+                  >
+                    {showPasscode ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                  </button>
+                </div>
+                {passcodeError && (
+                  <p className="text-xs font-semibold text-rose-600 dark:text-rose-400 pt-1">
+                    {passcodeError}
+                  </p>
+                )}
+              </div>
+
+              <div className="flex items-center gap-2.5 pt-1">
+                <button
+                  type="submit"
+                  className="flex-1 py-2.5 px-4 rounded-xl bg-[#0284C7] hover:bg-[#0369A1] text-white text-sm font-bold transition-colors cursor-pointer"
+                >
+                  فتح المحاضرة
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setPendingLockLectureId(null);
+                    setPasscodeInput('');
+                    setPasscodeError(null);
+                  }}
+                  className="py-2.5 px-4 rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-800 text-slate-700 dark:text-slate-200 text-sm font-semibold hover:bg-slate-50 dark:hover:bg-slate-700 transition-colors cursor-pointer"
+                >
+                  إلغاء
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {/* =====================================================================
           FULLSCREEN DATA-SHOW PRESENTER OVERLAY
       ===================================================================== */}
       {selectedLectureId !== null && presenterOpen && filteredQuestions.length > 0 && (
@@ -1253,6 +1498,9 @@ export default function App() {
           onChangeTextScale={setTextScale}
           bookmarks={bookmarks}
           onToggleBookmark={toggleBookmark}
+          lectureShortCode={activeLecture.shortCodeEn}
+          lectureSourceFile={activeLecture.sourceFileName}
+          lectureTitleAr={activeLecture.titleAr}
         />
       )}
 
@@ -1262,16 +1510,18 @@ export default function App() {
       <div className="print-only-deck">
         {/* Printable Landscape Cover Slide */}
         <div className="print-landscape-page bg-white text-slate-900 grid grid-cols-12 overflow-hidden">
-          <div className="col-span-5 bg-[#0F172A] text-white p-10 flex flex-col items-center justify-center text-center gap-6">
-            <CtSchematicMotif className="w-48 h-48" variant="dark" />
+          <div className="col-span-5 bg-[#0F172A] text-white p-10 flex flex-col items-center justify-center text-center gap-5">
+            <CtSchematicMotif className="w-44 h-44" variant="dark" />
             <div className="space-y-2" dir="ltr">
               <div className="text-xs font-mono-num text-sky-400 tracking-wider">
-                COMPUTED TOMOGRAPHY · LEC. 7
+                {activeLecture.pdfCoverCodeEn}
               </div>
               <div className="text-xl font-latin font-bold">{LECTURE_METADATA.universityEn}</div>
               <div className="text-xs font-latin text-slate-400">{LECTURE_METADATA.collegeEn}</div>
-              <div className="text-sm font-latin text-slate-200 pt-2">
-                Lecturer: {LECTURE_METADATA.lecturerEn}
+              <div className="pt-3 mt-2 border-t border-slate-700/70 space-y-1 text-sm font-latin font-semibold text-slate-100">
+                {FOOTER_CREDITS.map((name) => (
+                  <div key={name}>{name}</div>
+                ))}
               </div>
             </div>
           </div>
@@ -1281,12 +1531,12 @@ export default function App() {
               <div className="text-sm font-semibold text-[#0284C7]">
                 {LECTURE_METADATA.universityAr} · {LECTURE_METADATA.collegeAr}
               </div>
-              <h1 className="text-4xl font-bold text-slate-950 leading-tight">
-                {MAIN_HEADING_AR}
+              <h1 className="text-3xl font-bold text-slate-950 leading-tight">
+                {activeLecture.headingAr}
               </h1>
               <p className="text-base text-slate-600 leading-relaxed">
                 تجميع منسّق لأسئلة الامتحانات الثلاثة ({filterLabelAr}) مع الاختيارات، توضيح الإجابة
-                الصحيحة ضمن الاختيارات، والنص الحرفي الكامل من داخل المحاضرة السابعة.
+                الصحيحة ضمن الاختيارات، والنص الحرفي الكامل من داخل {activeLecture.titleAr}.
               </p>
             </div>
 
@@ -1309,10 +1559,21 @@ export default function App() {
               </div>
             </div>
 
-            <div className="text-xs text-slate-500 flex items-center justify-between">
-              <span>صفحة الغلاف · 01 / {filteredQuestions.length + 1}</span>
+            <div className="text-xs text-slate-500 flex items-center justify-between gap-4">
+              <span>
+                تم تصميم هذا الموقع من قبل{' '}
+                <a
+                  href={DESIGNER_INSTAGRAM_URL}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="font-semibold text-[#0284C7]"
+                  dir="ltr"
+                >
+                  {DESIGNER_INSTAGRAM_HANDLE}
+                </a>
+              </span>
               <span className="font-mono-num" dir="ltr">
-                297 × 210 mm · Landscape Edition
+                01 / {filteredQuestions.length + 1} · 297 × 210 mm
               </span>
             </div>
           </div>
@@ -1327,6 +1588,9 @@ export default function App() {
             totalSlides={filteredQuestions.length}
             studyMode="solution"
             printMode
+            lectureShortCode={activeLecture.shortCodeEn}
+            lectureSourceFile={activeLecture.sourceFileName}
+            lectureTitleAr={activeLecture.titleAr}
           />
         ))}
       </div>

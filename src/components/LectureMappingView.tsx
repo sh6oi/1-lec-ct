@@ -1,34 +1,37 @@
 import { ArrowUpLeft, BookOpen } from 'lucide-react';
-import { ExtractedQuestion, LECTURE_SLIDES } from '../data/ctLectureData';
+import { LectureDataset } from '../data/ctLectureData';
 import { CtInteractiveSimulator } from './CtInteractiveSimulator';
+import { CtGenerationsSimulator } from './CtGenerationsSimulator';
 
 interface LectureMappingViewProps {
-  questions: ExtractedQuestion[];
+  lecture: LectureDataset;
   onJumpToQuestion: (questionId: number) => void;
 }
 
-export function LectureMappingView({ questions, onJumpToQuestion }: LectureMappingViewProps) {
+export function LectureMappingView({ lecture, onJumpToQuestion }: LectureMappingViewProps) {
+  const { questions, slides } = lecture;
+
   return (
     <section className="space-y-8">
       {/* Interactive Visual Comparison Simulator for Data Show Teaching */}
-      <CtInteractiveSimulator />
+      {lecture.id === 'lec-8' ? <CtGenerationsSimulator /> : <CtInteractiveSimulator />}
 
       <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4 border-b border-slate-200 dark:border-slate-800 pb-5">
         <div>
           <h2 className="text-xl sm:text-2xl font-bold text-slate-900 dark:text-white">
-            ربط شرائح المحاضرة السابعة بأسئلة الامتحانات
+            ربط شرائح {lecture.titleAr} بأسئلة الامتحانات
           </h2>
           <p className="text-sm text-slate-600 dark:text-slate-300 mt-1">
-            استعرض كل شريحة من ملف المحاضرة (Lec. 7 CT-Scan) وتعرّف على الأسئلة التي جاءت منها مباشرةً في الامتحانات الثلاثة.
+            استعرض كل شريحة من ملف المحاضرة ({lecture.codeEn}) وتعرّف على الأسئلة التي جاءت منها مباشرةً في الامتحانات الثلاثة.
           </p>
         </div>
         <div className="text-xs text-slate-500 dark:text-slate-400 font-mono-num whitespace-nowrap shrink-0">
-          {LECTURE_SLIDES.length} شرائح علمية · {questions.length} سؤالاً مرتبطاً
+          {slides.length} شرائح علمية · {questions.length} سؤالاً مرتبطاً
         </div>
       </div>
 
       <div className="grid grid-cols-1 gap-5">
-        {LECTURE_SLIDES.map((slide) => {
+        {slides.map((slide) => {
           const linkedQuestions = questions.filter((q) => q.lectureSlideNumber === slide.slideNumber);
           return (
             <div
