@@ -184,22 +184,22 @@ export function DataShowPresenter({
   const projectorQuestionClass =
     revealStage === 0 && !selectedChoice
       ? textScale === 'xl'
-        ? 'text-3xl sm:text-4xl lg:text-[42px] xl:text-[50px]'
+        ? 'text-2xl sm:text-3xl md:text-[34px] lg:text-[42px] xl:text-[50px]'
         : textScale === 'large'
-          ? 'text-2xl sm:text-3xl lg:text-[38px] xl:text-[44px]'
-          : 'text-2xl sm:text-3xl lg:text-[34px] xl:text-[40px]'
+          ? 'text-2xl sm:text-3xl md:text-[30px] lg:text-[38px] xl:text-[44px]'
+          : 'text-xl sm:text-2xl md:text-[28px] lg:text-[34px] xl:text-[40px]'
       : textScale === 'xl'
-        ? 'text-2xl sm:text-3xl lg:text-[32px] xl:text-[38px]'
+        ? 'text-xl sm:text-2xl md:text-[26px] lg:text-[32px] xl:text-[38px]'
         : textScale === 'large'
-          ? 'text-xl sm:text-2xl lg:text-[28px] xl:text-[34px]'
-          : 'text-xl sm:text-2xl lg:text-[26px] xl:text-[30px]';
+          ? 'text-xl sm:text-2xl md:text-[24px] lg:text-[28px] xl:text-[34px]'
+          : 'text-lg sm:text-xl md:text-[22px] lg:text-[26px] xl:text-[30px]';
 
   const projectorChoiceClass =
     textScale === 'xl'
-      ? 'text-xl sm:text-2xl lg:text-[26px] xl:text-[31px]'
+      ? 'text-xl sm:text-2xl md:text-[22px] lg:text-[26px] xl:text-[31px]'
       : textScale === 'large'
-        ? 'text-lg sm:text-xl lg:text-[24px] xl:text-[28px]'
-        : 'text-lg sm:text-xl lg:text-[21px] xl:text-[25px]';
+        ? 'text-lg sm:text-xl md:text-[20px] lg:text-[24px] xl:text-[28px]'
+        : 'text-base sm:text-lg md:text-[19px] lg:text-[21px] xl:text-[25px]';
 
   const handleCopySlide = async () => {
     const lines = [
@@ -383,7 +383,7 @@ export function DataShowPresenter({
       )}
 
       {/* Main Classroom Projector Stage: Right = Huge Question, Left = Huge Choices */}
-      <div className="flex-1 min-h-0 p-3 sm:p-4 lg:p-5 flex flex-col overflow-y-auto lg:overflow-hidden">
+      <div className="flex-1 min-h-0 p-3 sm:p-4 lg:p-5 flex flex-col overflow-y-auto md:overflow-hidden">
         <article className="flex-1 min-h-0 w-full max-w-[1680px] mx-auto bg-[#F8FAFC] dark:bg-[#0B1324] text-[#0F172A] dark:text-slate-50 rounded-2xl border border-slate-300 dark:border-slate-700 shadow-xl flex flex-col overflow-hidden">
           {/* Slide Header Strip */}
           <div className="bg-[#0F172A] dark:bg-[#060B16] text-white px-5 py-3 sm:px-7 sm:py-3.5 border-b-2 border-[#0284C7] flex flex-wrap items-center justify-between gap-4 shrink-0">
@@ -452,9 +452,9 @@ export function DataShowPresenter({
           </div>
 
           {/* 2-Column Split Projector Stage (RTL: First Child = RIGHT, Second Child = LEFT) */}
-          <div className="flex-1 min-h-0 grid grid-cols-1 lg:grid-cols-12 gap-4 sm:gap-6 p-4 sm:p-6 overflow-y-auto lg:overflow-hidden">
+          <div className="flex-1 min-h-0 grid grid-cols-1 md:grid-cols-12 gap-4 sm:gap-6 p-4 sm:p-6 overflow-y-auto md:overflow-hidden">
             {/* RIGHT COLUMN (First child in RTL): LARGE QUESTION (+ Optional Reveal Proof Below) */}
-            <div className="lg:col-span-6 flex flex-col gap-4 min-h-0">
+            <div className="md:col-span-6 flex flex-col gap-4 min-h-0">
               <div
                 className={`bg-white dark:bg-[#111C33] rounded-2xl border border-slate-200 dark:border-slate-700/80 px-6 py-6 sm:px-8 sm:py-7 flex flex-col ${
                   !showAnswer ? 'flex-1 justify-center' : 'shrink-0'
@@ -556,7 +556,7 @@ export function DataShowPresenter({
             </div>
 
             {/* LEFT COLUMN (Second child in RTL): LARGE CHOICES A - E */}
-            <div className="lg:col-span-6 flex flex-col gap-3 min-h-0" dir="ltr">
+            <div className="md:col-span-6 flex flex-col gap-3 min-h-0" dir="ltr">
               <div className="flex items-center justify-between px-1 shrink-0">
                 <span className="text-xs sm:text-sm font-mono-num font-semibold text-slate-500 dark:text-slate-400">
                   {showAnswer
