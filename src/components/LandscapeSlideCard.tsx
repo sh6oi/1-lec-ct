@@ -30,7 +30,7 @@ interface LandscapeSlideCardProps {
   lectureTitleAr?: string;
 }
 
-function renderHighlightedText(text: string, highlightPhrase: string) {
+export function renderHighlightedText(text: string, highlightPhrase: string) {
   if (!highlightPhrase.trim()) return text;
   const idx = text.toLowerCase().indexOf(highlightPhrase.toLowerCase());
   if (idx === -1) return text;
